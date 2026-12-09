@@ -17,3 +17,20 @@ de ellos (no se edita a mano).
 
 `_authenticated.tsx` es el layout que exige sesión: todas las rutas
 `_authenticated.*.tsx` quedan protegidas por él.
+
+## Qué va en un archivo de ruta
+
+Solo la declaración de la ruta: `createFileRoute`, `head`, `validateSearch` y el
+`component`, que se importa de `src/features/<dominio>/components/`. La pantalla y sus
+datos viven en el dominio:
+
+```
+src/features/<dominio>/
+  api.ts          funciones async sobre Supabase
+  queries.ts      query keys y hooks de TanStack Query
+  components/     la página y sus piezas
+```
+
+Dentro de un componente, los parámetros de la ruta se leen con
+`getRouteApi("/_authenticated/…")` en vez de importar `Route`, para no crear un import
+circular con el archivo de ruta.

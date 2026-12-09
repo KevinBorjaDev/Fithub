@@ -1,6 +1,6 @@
 # Roadmap del refactor: sacar FitHub de Lovable
 
-> **Estado (2026-12-08):** fases 0 a 5 completas. **Sigue la fase 6.**
+> **Estado (2026-12-08):** fases 0 a 6 completas. **Sigue la fase 7.**
 > Actualizar esta línea y las casillas de cada fase al cerrarla.
 
 FitHub se generó con Lovable y el proyecto se dio de baja en esa plataforma. Todo
@@ -111,15 +111,31 @@ y `photos`, 13) y las query keys eran strings sueltos repetidos (`profiles` se p
 - Los `useMutation` siguen en los componentes (llevan toasts y estado de UI); se mudan
   con ellos en la fase 6.
 
-### Fase 6 — Partir las rutas gigantes
+### Fase 6 — Partir las rutas gigantes ✅
 
-Archivos actuales: `training` (~2300 líneas), `program` (~1930), `measurements` (~1420),
-`photos` (~955), `survey`, `admin-nutri`, `dashboard`, `admin`, `documents` (650–820).
+Antes: `training` (~1900 líneas), `program` (~1800), `measurements` (~1300) y otras seis
+rutas de 270 a 780 líneas.
 
-- Cada ruta queda como composición: el archivo de `src/routes/` solo declara la ruta
-  y monta componentes de `src/features/<dominio>/components/`.
-- Empezar por `training` y `program`, que concentran más lógica.
-- Sin cambios de comportamiento: es una mudanza, no un rediseño.
+- [x] Las 11 rutas autenticadas quedaron en 9–24 líneas: solo `createFileRoute`, `head`,
+      `validateSearch` y el `component`, importado de `src/features/<dominio>/components/`.
+      La convención está en `src/routes/README.md`.
+- [x] Mudanza sin cambios de lógica, hecha con una herramienta sobre el compilador de
+      TypeScript que movió declaraciones completas y generó los imports.
+- [x] `Route.useSearch()` dentro de componentes pasó a `getRouteApi(...)` (sin imports
+      circulares con el archivo de ruta).
+- [x] Constantes y cálculos fuera de los componentes (`training/constants.ts`,
+      `measurements/calculations.ts`, `surveys/sections.ts`, `nutri/sections.ts`,
+      `modules/modules.ts`, …). Dominio nuevo `admin` para el panel de pacientes.
+- [x] Utilidades duplicadas unificadas en `src/lib`: `dates.ts` (`formatDateShort`,
+      `formatDateLong`, `todayInLima`), `format.ts` (`formatFileSize`) y
+      `pdf.ts` (`fetchImageAsDataUrl`). `calcBMI` sigue duplicado a propósito: una
+      versión devuelve texto y la otra número.
+- [x] Code splitting intacto: un chunk por pantalla. JS de carga inicial: 575 kB
+      (166 kB gzip), antes 582 kB (170 kB).
+- Pendiente para cuando se toque cada módulo: `admin-nutri-page.tsx` (~600 líneas) y
+  `session-report.tsx` (~600) siguen siendo un solo componente grande; partirlos ya es
+  rediseño, no mudanza. `CategoryTitle` y `MaterialCategoryTitle` (program) son casi
+  iguales y se pueden unificar.
 
 ### Fase 7 — Consistencia de UI y estados
 
