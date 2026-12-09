@@ -1,6 +1,6 @@
 # Roadmap del refactor: sacar FitHub de Lovable
 
-> **Estado (2026-12-08):** fases 0 a 3 completas. **Sigue la fase 4.**
+> **Estado (2026-12-08):** fases 0 a 4 completas. **Sigue la fase 5.**
 > Actualizar esta línea y las casillas de cada fase al cerrarla.
 
 FitHub se generó con Lovable y el proyecto se dio de baja en esa plataforma. Todo
@@ -70,14 +70,21 @@ trabajo para cortar esa dependencia primero y después limpiar el frontend.
       `src/routes/README.md` reescrito, `.gitignore`/`.prettierignore` sin entradas de
       Lovable, Cloudflare ni Vinxi.
 
-### Fase 4 — Tipos alineados con la base de datos
+### Fase 4 — Tipos alineados con la base de datos ✅
 
-- Regenerar `src/integrations/supabase/types.ts` desde el proyecto propio
-  (`supabase gen types typescript --project-id rhismvrdzsvnuveihwpw`) y añadir un script
-  `gen:types` para no editarlo a mano.
-- Tipos de dominio derivados de `Tables<"...">` en vez de interfaces duplicadas en
-  cada ruta.
-- Cero `any` en el código propio.
+- [x] `npm run gen:types` regenera `src/integrations/supabase/types.ts` desde el proyecto
+      (usa la CLI de Supabase, ahora en `devDependencies`; requiere `npx supabase login`
+      una vez por máquina). El archivo no se edita a mano.
+- [x] Los ~20 tipos de filas escritos a mano se derivan de `Tables<"...">`,
+      `Pick<Tables<...>>` y `Enums<"...">`. Solo se sobrescriben columnas `text`/`Json`
+      que la app acota a uniones (`Resource`, `SocialVideo`, `SurveyRow`, `NutriProfile`).
+- [x] Sin casts `as Tipo[]` donde la inferencia de supabase-js ya da el tipo correcto, así
+      que un `select` que no cuadre con el esquema ahora falla en `tsc`.
+- [x] Cero `any` en el código propio: `doc.lastAutoTable` de jspdf-autotable pasa por
+      `lastTableEndY()` (`src/lib/pdf.ts`) y el payload de realtime de notificaciones va
+      tipado.
+- Nota: la columna `s_supraileac` ya no aparece en los tipos. Su migración la omite a
+  propósito y el código no la usaba.
 
 ### Fase 5 — Capa de datos
 

@@ -30,6 +30,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Enums, Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -56,6 +57,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { lastTableEndY } from "@/lib/pdf";
 import { LOGO_URL } from "@/lib/assets";
 
 export const Route = createFileRoute("/_authenticated/measurements")({
@@ -72,40 +74,9 @@ export const Route = createFileRoute("/_authenticated/measurements")({
   component: MeasurementsPage,
 });
 
-type Sex = "hombre" | "mujer";
+type Sex = Enums<"sex_type">;
 
-type Row = {
-  id: string;
-  user_id: string;
-  measurement_date: string;
-  sex: Sex | null;
-  age: number | null;
-  weight_kg: number | null;
-  height_cm: number | null;
-  // Perímetros
-  p_abdominal: number | null;
-  p_chest: number | null;
-  p_shoulders: number | null;
-  p_arm_relaxed: number | null;
-  p_arm_contracted: number | null;
-  p_thigh: number | null;
-  p_hip: number | null;
-  p_waist: number | null;
-  p_calves: number | null;
-  // Pliegues
-  s_calves: number | null;
-  s_triceps: number | null;
-  s_biceps: number | null;
-  s_abdominal: number | null;
-  s_quadriceps: number | null;
-  s_suprailiac: number | null;
-  s_pectoral: number | null;
-  s_axillary: number | null;
-  s_supraspinal: number | null;
-  s_subscapular: number | null;
-  created_at: string;
-  updated_at: string;
-};
+type Row = Tables<"anthropometric_measurements">;
 
 const PERIMETERS: { key: keyof Row; label: string }[] = [
   { key: "p_abdominal", label: "Abdominal" },
@@ -231,7 +202,7 @@ function MeasurementsPage() {
         .eq("user_id", targetUserId!)
         .order("measurement_date", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as Row[];
+      return data ?? [];
     },
   });
 
@@ -261,7 +232,7 @@ function MeasurementsPage() {
         .select("*")
         .single();
       if (error) throw error;
-      return data as Row;
+      return data;
     },
     onSuccess: (r) => {
       qc.setQueryData<Row[]>(["measurements", targetUserId], (old) => [r, ...(old ?? [])]);
@@ -456,7 +427,7 @@ function MeasurementEditor({
         .select("*")
         .single();
       if (error) throw error;
-      return data as Row;
+      return data;
     },
     onSuccess: (r) => {
       qc.setQueryData<Row[]>(["measurements", targetUserId], (old) =>
@@ -469,7 +440,7 @@ function MeasurementEditor({
 
   function setNum(key: keyof Row, val: string) {
     const n = val === "" ? null : Number(val);
-    setDraft({ ...draft, [key]: Number.isFinite(n as number) ? (n as number) : null } as Row);
+    setDraft({ ...draft, [key]: n !== null && Number.isFinite(n) ? n : null });
   }
 
   function saveAll() {
@@ -682,13 +653,7 @@ function NumField({
   );
 }
 
-type MeasurementRef = {
-  id: string;
-  field_key: string;
-  storage_path: string;
-  original_filename: string;
-  mime_type: string | null;
-};
+type MeasurementRef = Tables<"measurement_references">;
 
 const REF_ALLOWED_EXT_M = ["jpg", "jpeg", "png", "webp", "gif"];
 const REF_MAX_MB_M = 5;
@@ -1074,11 +1039,7 @@ type CompEntry = {
   jp: number | null;
 };
 
-type PatientProfile = {
-  full_name: string | null;
-  sport: string | null;
-  goal: string | null;
-} | null;
+type PatientProfile = Pick<Tables<"profiles">, "full_name" | "sport" | "goal"> | null;
 
 function ComparativeView({ rows, profile }: { rows: Row[]; profile: PatientProfile }) {
   const sorted = useMemo(
@@ -1249,8 +1210,7 @@ function ComparativeView({ rows, profile }: { rows: Row[]; profile: PatientProfi
           theme: "grid",
         });
 
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        cursorY = (doc as any).lastAutoTable.finalY + 18;
+        cursorY = lastTableEndY(doc) + 18;
       }
 
       // Footer on every page (bottom-right)

@@ -7,6 +7,7 @@ import { es } from "date-fns/locale";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,21 +32,12 @@ export const Route = createFileRoute("/_authenticated/admin-surveys")({
   component: AdminSurveysPage,
 });
 
-type PatientRow = {
-  id: string;
-  email: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  sport: string | null;
-};
+type PatientRow = Pick<Tables<"profiles">, "id" | "email" | "full_name" | "avatar_url" | "sport">;
 
-type SurveyRow = {
-  id: string;
-  user_id: string;
-  answers: SurveyAnswers;
-  completed_at: string | null;
-  created_at: string;
-};
+type SurveyRow = Omit<
+  Pick<Tables<"monthly_surveys">, "id" | "user_id" | "answers" | "completed_at" | "created_at">,
+  "answers"
+> & { answers: SurveyAnswers };
 
 function AdminSurveysPage() {
   const { isAdmin, loading } = useAuth();
@@ -68,7 +60,7 @@ function AdminSurveysPage() {
         .select("id,email,full_name,avatar_url,sport")
         .order("full_name", { ascending: true, nullsFirst: false });
       if (error) throw error;
-      return (data ?? []) as PatientRow[];
+      return data ?? [];
     },
   });
 

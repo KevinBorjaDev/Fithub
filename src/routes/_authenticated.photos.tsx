@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Enums, Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,7 +53,7 @@ export const Route = createFileRoute("/_authenticated/photos")({
 });
 
 const ANGLES: {
-  key: "frontal" | "posterior" | "perfil_izquierdo" | "perfil_derecho";
+  key: Enums<"photo_angle">;
   label: string;
 }[] = [
   { key: "frontal", label: "Frontal" },
@@ -63,22 +64,9 @@ const ANGLES: {
 
 type Angle = (typeof ANGLES)[number]["key"];
 
-type PhotoSession = {
-  id: string;
-  user_id: string;
-  session_date: string;
-  created_at: string;
-};
+type PhotoSession = Tables<"photo_sessions">;
 
-type Photo = {
-  id: string;
-  session_id: string;
-  user_id: string;
-  angle: Angle;
-  storage_path: string;
-  patient_comment: string | null;
-  nutritionist_comment: string | null;
-};
+type Photo = Tables<"photos">;
 
 function formatDate(d: string) {
   const parsed = new Date(d + "T00:00:00");
@@ -114,7 +102,7 @@ function PhotosPage() {
         .eq("user_id", targetUserId!)
         .order("session_date", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as PhotoSession[];
+      return data ?? [];
     },
   });
 
@@ -134,7 +122,7 @@ function PhotosPage() {
         }
         throw error;
       }
-      return data as PhotoSession;
+      return data;
     },
     onSuccess: (s) => {
       qc.setQueryData<PhotoSession[]>(["photo-sessions", targetUserId], (old) => [
@@ -336,15 +324,6 @@ function SessionCard({
 const REF_ALLOWED_EXT = ["jpg", "jpeg", "png", "webp", "gif", "pdf", "doc", "docx", "ppt", "pptx"];
 const REF_MAX_MB = 15;
 
-type ReferenceRow = {
-  id: string;
-  storage_path: string;
-  original_filename: string;
-  mime_type: string | null;
-  size_bytes: number | null;
-  title: string | null;
-};
-
 function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -361,7 +340,7 @@ function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return (data ?? null) as ReferenceRow | null;
+      return data ?? null;
     },
   });
 
@@ -595,7 +574,7 @@ function SessionDetail({
       }
       qc.setQueryData<PhotoSession[]>(["photo-sessions", session.user_id], (old) =>
         (old ?? [])
-          .map((s) => (s.id === session.id ? (data as PhotoSession) : s))
+          .map((s) => (s.id === session.id ? data : s))
           .sort((a, b) => (a.session_date < b.session_date ? 1 : -1)),
       );
       qc.invalidateQueries({ queryKey: ["photo-sessions", session.user_id] });
@@ -616,7 +595,7 @@ function SessionDetail({
         .select("*")
         .eq("session_id", session.id);
       if (error) throw error;
-      return (data ?? []) as Photo[];
+      return data ?? [];
     },
   });
 

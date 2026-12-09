@@ -30,6 +30,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -80,32 +81,14 @@ type ResourceCategory = "guias" | "materiales_educativos" | "articulos_cientific
 type ResourceType = "file" | "image" | "video" | "pdf" | "link";
 type Platform = "tiktok" | "instagram" | "youtube" | "other";
 
-type Resource = {
-  id: string;
+type Resource = Omit<Tables<"program_resources">, "category" | "resource_type"> & {
   category: ResourceCategory;
-  title: string;
-  description: string | null;
-  storage_path: string | null;
-  original_filename: string | null;
-  mime_type: string | null;
-  size_bytes: number | null;
   resource_type: ResourceType;
-  external_url: string | null;
-  material_category_id: string | null;
-  uploaded_by: string;
-  created_at: string;
 };
 
-type SocialCategory = { id: string; name: string; created_at: string };
-type SocialVideo = {
-  id: string;
-  category_id: string;
-  title: string;
-  platform: Platform;
-  url: string;
-  created_at: string;
-};
-type MaterialCategory = { id: string; name: string; created_at: string };
+type SocialCategory = Tables<"social_video_categories">;
+type SocialVideo = Omit<Tables<"social_videos">, "platform"> & { platform: Platform };
+type MaterialCategory = Tables<"material_categories">;
 
 const MAX_MB = 50;
 
@@ -817,7 +800,7 @@ function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }
         .select("*")
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as SocialCategory[];
+      return data ?? [];
     },
   });
 
@@ -1490,7 +1473,7 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
         .select("*")
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as MaterialCategory[];
+      return data ?? [];
     },
   });
 

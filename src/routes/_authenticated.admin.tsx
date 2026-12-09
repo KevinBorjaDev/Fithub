@@ -24,6 +24,7 @@ import { es } from "date-fns/locale";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -41,21 +42,22 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 
-type Profile = {
-  id: string;
-  email: string | null;
-  full_name: string | null;
-  avatar_url: string | null;
-  birth_date: string | null;
-  height_cm: number | null;
-  weight_kg: number | null;
-  sport: string | null;
-  goal: string | null;
-  program_start_date: string | null;
-  program_end_date: string | null;
-  next_consultation_date: string | null;
-  is_active: boolean;
-};
+type Profile = Pick<
+  Tables<"profiles">,
+  | "id"
+  | "email"
+  | "full_name"
+  | "avatar_url"
+  | "birth_date"
+  | "height_cm"
+  | "weight_kg"
+  | "sport"
+  | "goal"
+  | "program_start_date"
+  | "program_end_date"
+  | "next_consultation_date"
+  | "is_active"
+>;
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -87,7 +89,7 @@ function AdminPage() {
         )
         .order("full_name", { ascending: true, nullsFirst: false });
       if (error) throw error;
-      return (data ?? []) as Profile[];
+      return data ?? [];
     },
   });
 

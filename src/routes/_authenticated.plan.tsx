@@ -53,24 +53,6 @@ export const Route = createFileRoute("/_authenticated/plan")({
   component: PlanPage,
 });
 
-type Profile = {
-  id: string;
-  full_name: string | null;
-  email: string | null;
-  program_start_date: string | null;
-  program_end_date: string | null;
-};
-
-type Plan = {
-  id: string;
-  user_id: string;
-  storage_path: string;
-  original_filename: string;
-  size_bytes: number | null;
-  created_at: string;
-  updated_at: string;
-};
-
 function formatDate(d: string | null) {
   if (!d) return "—";
   const p = new Date(d + "T00:00:00");
@@ -99,7 +81,7 @@ function PlanPage() {
         .select("id, full_name, email, program_start_date, program_end_date")
         .order("full_name", { ascending: true, nullsFirst: false });
       if (error) throw error;
-      return (data ?? []) as Profile[];
+      return data ?? [];
     },
   });
 
@@ -119,7 +101,7 @@ function PlanPage() {
         .eq("id", targetUserId!)
         .maybeSingle();
       if (error) throw error;
-      return data as Profile | null;
+      return data;
     },
   });
 
@@ -136,7 +118,7 @@ function PlanPage() {
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return (data ?? null) as Plan | null;
+      return data ?? null;
     },
   });
 

@@ -1,43 +1,26 @@
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 
 export const NUTRI_BUCKET = "nutri-profile";
 
 export type NutriItem = { title: string; subtitle?: string };
 
-export type NutriProfile = {
-  id: string;
-  photo_path: string | null;
-  name: string;
-  role_title: string;
-  panel_title: string;
-  cta_label: string;
-  who_title: string;
-  who_body: string | null;
-  why_title: string;
-  why_body: string | null;
-  academic_title: string;
+export type NutriProfile = Omit<
+  Tables<"nutri_profile">,
+  "academic_items" | "professional_items" | "athletes_items" | "personal_items" | "section_order"
+> & {
   academic_items: NutriItem[];
-  professional_title: string;
   professional_items: NutriItem[];
-  athletes_title: string;
   athletes_items: NutriItem[];
-  personal_title: string;
-  personal_body: string | null;
   personal_items: string[];
-  message_title: string;
-  message_body: string | null;
   section_order: string[];
-  is_visible: boolean;
 };
 
-export type NutriPhoto = {
-  id: string;
-  storage_path: string;
-  caption: string | null;
-  section: string;
-  sort_order: number;
-};
+export type NutriPhoto = Pick<
+  Tables<"nutri_photos">,
+  "id" | "storage_path" | "caption" | "section" | "sort_order"
+>;
 
 function asItems(value: unknown): NutriItem[] {
   if (!Array.isArray(value)) return [];
@@ -52,10 +35,10 @@ function asStrings(value: unknown): string[] {
   return value.map((v) => String(v)).filter((v) => v.trim().length > 0);
 }
 
-export function normalizeProfile(row: Record<string, unknown> | null): NutriProfile | null {
+export function normalizeProfile(row: Tables<"nutri_profile"> | null): NutriProfile | null {
   if (!row) return null;
   return {
-    ...(row as unknown as NutriProfile),
+    ...row,
     academic_items: asItems(row.academic_items),
     professional_items: asItems(row.professional_items),
     athletes_items: asItems(row.athletes_items),
@@ -74,7 +57,7 @@ export function useNutriProfile() {
         .eq("id", "main")
         .maybeSingle();
       if (error) throw error;
-      return normalizeProfile(data as Record<string, unknown> | null);
+      return normalizeProfile(data);
     },
   });
 }
@@ -89,7 +72,7 @@ export function useNutriPhotos() {
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true });
       if (error) throw error;
-      return (data ?? []) as NutriPhoto[];
+      return data ?? [];
     },
   });
 }

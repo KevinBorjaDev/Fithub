@@ -20,6 +20,7 @@ import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Enums, Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,11 +55,7 @@ export const Route = createFileRoute("/_authenticated/documents")({
   component: DocumentsPage,
 });
 
-type DocCategory =
-  | "examenes_laboratorio"
-  | "examen_bioimpedancia"
-  | "ficha_nutricional"
-  | "tratamiento_medico_actual";
+type DocCategory = Enums<"document_category">;
 
 const CATEGORIES: {
   key: DocCategory;
@@ -95,19 +92,7 @@ const CATEGORIES: {
 const ALLOWED_EXT = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip"];
 const MAX_MB = 25;
 
-type DocRow = {
-  id: string;
-  user_id: string;
-  category: DocCategory;
-  storage_path: string;
-  original_filename: string;
-  mime_type: string | null;
-  size_bytes: number | null;
-  document_date: string;
-  patient_comment: string | null;
-  nutritionist_comment: string | null;
-  created_at: string;
-};
+type DocRow = Tables<"documents">;
 
 function formatDate(d: string) {
   const parsed = new Date(d + "T00:00:00");
@@ -266,7 +251,7 @@ function CategoryDetail({
         .eq("category", category.key)
         .order("document_date", { ascending: false });
       if (error) throw error;
-      return (data ?? []) as DocRow[];
+      return data ?? [];
     },
   });
 

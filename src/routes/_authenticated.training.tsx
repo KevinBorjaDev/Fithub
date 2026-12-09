@@ -17,6 +17,7 @@ import {
 
 import { useAuth } from "@/hooks/use-auth";
 import { supabase } from "@/integrations/supabase/client";
+import type { Enums, Tables } from "@/integrations/supabase/types";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,6 +35,7 @@ import {
 import { Progress } from "@/components/ui/progress";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
+import { lastTableEndY } from "@/lib/pdf";
 import { LOGO_URL } from "@/lib/assets";
 import { Download } from "lucide-react";
 
@@ -78,48 +80,11 @@ export const Route = createFileRoute("/_authenticated/training")({
   component: TrainingPage,
 });
 
-type TrainingPlan = {
-  id: string;
-  user_id: string;
-  title: string;
-  objective: string | null;
-  start_date: string;
-  weeks_count: number;
-  current_week: number;
-  days_per_week?: number | null;
-};
-type DayType = "push_day" | "pull_day" | "full_leg" | "full_torso" | "full_gluteo" | "custom";
-type TrainingDay = {
-  id: string;
-  plan_id: string;
-  week_number: number;
-  day_number: number;
-  day_type: DayType;
-  title: string | null;
-};
-type TrainingExercise = {
-  id: string;
-  day_id: string;
-  order_num: number;
-  muscle_group: string | null;
-  exercise_name: string;
-  comment: string | null;
-  patient_comment: string | null;
-  video_url: string | null;
-  programmed_sets: number;
-  programmed_reps: string | null;
-  warmup_sets: number;
-  rest_seconds: number | null;
-  completed_at: string | null;
-};
-type TrainingSet = {
-  id: string;
-  exercise_id: string;
-  set_number: number;
-  weight: number | null;
-  reps: number | null;
-  rir: string | null;
-};
+type TrainingPlan = Tables<"training_plans">;
+type DayType = Enums<"training_day_type">;
+type TrainingDay = Tables<"training_days">;
+type TrainingExercise = Tables<"training_exercises">;
+type TrainingSet = Tables<"training_sets">;
 
 const DAY_TYPES = [
   { value: "push_day", label: "Push day" },
@@ -367,7 +332,7 @@ async function replicateWeek1({
           .select()
           .single();
         if (error) throw error;
-        targetDay = data as TrainingDay;
+        targetDay = data;
       } else {
         const existing = exercises.filter((e) => e.day_id === targetDay!.id);
         if (existing.length > 0) continue; // ya tiene rutina, no sobrescribir
@@ -447,7 +412,7 @@ function TrainingPage() {
         .limit(1)
         .maybeSingle();
       if (error) throw error;
-      return data as TrainingPlan | null;
+      return data;
     },
   });
 
@@ -612,7 +577,7 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
         .order("week_number")
         .order("day_number");
       if (error) throw error;
-      return (data ?? []) as TrainingDay[];
+      return data ?? [];
     },
   });
 
@@ -627,7 +592,7 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
         .in("day_id", dayIds)
         .order("order_num");
       if (error) throw error;
-      return (data ?? []) as TrainingExercise[];
+      return data ?? [];
     },
     enabled: !!days,
   });
@@ -643,7 +608,7 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
         .in("exercise_id", exIds)
         .order("set_number");
       if (error) throw error;
-      return (data ?? []) as TrainingSet[];
+      return data ?? [];
     },
     enabled: !!exercises,
   });
@@ -1930,8 +1895,7 @@ function SessionReport({
           else if (raw.startsWith("=")) data.cell.styles.textColor = [161, 98, 7];
         },
       });
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      cursorY = (doc as any).lastAutoTable.finalY + 18;
+      cursorY = lastTableEndY(doc) + 18;
 
       // Section: Comparativo día a día
       const dayNums = Array.from(dayByDay.keys()).sort((a, b) => a - b);
@@ -2016,8 +1980,7 @@ function SessionReport({
             }
           },
         });
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        cursorY = (doc as any).lastAutoTable.finalY + 18;
+        cursorY = lastTableEndY(doc) + 18;
       }
 
       // Footer

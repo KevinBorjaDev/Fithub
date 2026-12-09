@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, Trash2 } from "lucide-react";
 
 import { supabase } from "@/integrations/supabase/client";
+import type { Tables } from "@/integrations/supabase/types";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,16 +18,7 @@ import {
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 
-export type AppNotification = {
-  id: string;
-  user_id: string;
-  type: string;
-  title: string;
-  body: string | null;
-  link: string | null;
-  read_at: string | null;
-  created_at: string;
-};
+export type AppNotification = Tables<"notifications">;
 
 function AppleDumbbellIcon({ className }: { className?: string }) {
   // Custom mark: apple silhouette with an integrated dumbbell across the middle.
@@ -109,7 +101,7 @@ export function NotificationsBell() {
         .order("created_at", { ascending: false })
         .limit(30);
       if (error) throw error;
-      return (data ?? []) as AppNotification[];
+      return data ?? [];
     },
     refetchOnWindowFocus: true,
   });
@@ -119,7 +111,7 @@ export function NotificationsBell() {
     if (!user?.id) return;
     const channel = supabase
       .channel(`notif-${user.id}`)
-      .on(
+      .on<AppNotification>(
         "postgres_changes",
         { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
         (payload) => {
@@ -130,7 +122,7 @@ export function NotificationsBell() {
             "Notification" in window &&
             Notification.permission === "granted"
           ) {
-            const n = payload.new as AppNotification;
+            const n = payload.new;
             try {
               const notif = new Notification(n.title, {
                 body: n.body ?? undefined,
