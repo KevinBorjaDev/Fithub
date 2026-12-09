@@ -428,7 +428,7 @@ function MeasurementsPage() {
 
 function MeasurementEditor({
   row,
-  isAdmin: _isAdmin,
+  isAdmin,
   targetUserId,
 }: {
   row: Row;
@@ -440,12 +440,6 @@ function MeasurementEditor({
   const [editingDate, setEditingDate] = useState(false);
   const [newDate, setNewDate] = useState(row.measurement_date);
   const { data: refMap } = useMeasurementReferences();
-  const isAdmin = _isAdmin;
-
-  useEffect(() => {
-    setDraft(row);
-    setNewDate(row.measurement_date);
-  }, [row.id]);
 
   const bmi = calcBMI(draft.weight_kg, draft.height_cm);
   const dx = bmiDiagnosis(bmi);
@@ -762,7 +756,7 @@ function FieldRefThumb({
     }
     setUploading(true);
     try {
-      const path = `${fieldKey}/${Date.now()}-${file.name.replace(/[^\w.\-]+/g, "_")}`;
+      const path = `${fieldKey}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const { error: upErr } = await supabase.storage
         .from("measurement-references")
         .upload(path, file, { contentType: file.type, upsert: false });
@@ -1010,7 +1004,7 @@ function ChartGroup({
 }: {
   title: string;
   charts: { key: string; label: string }[];
-  data: any[];
+  data: Record<string, string | number | null>[];
   color: string;
 }) {
   return (
@@ -1072,6 +1066,13 @@ function ChartGroup({
 }
 
 type CompRow = { key: string; label: string; unit?: string; digits?: number };
+type CompEntry = {
+  row: Row;
+  bmi: number | null;
+  sum: number;
+  fat: number | null;
+  jp: number | null;
+};
 
 type PatientProfile = {
   full_name: string | null;
@@ -1177,7 +1178,7 @@ function ComparativeView({ rows, profile }: { rows: Row[]; profile: PatientProfi
       doc.text("Medidas antropométricas", pageW / 2, headerY + 28, { align: "center" });
 
       // Patient info block
-      let y = headerY + logoSize + 20;
+      const y = headerY + logoSize + 20;
       doc.setDrawColor(220, 220, 220);
       doc.setLineWidth(0.5);
       doc.line(40, y - 8, pageW - 40, y - 8);
@@ -1328,9 +1329,9 @@ function ComparativeTable({
 }: {
   title: string;
   rowsDef: CompRow[];
-  entries: { row: Row; bmi: number | null; sum: number; fat: number | null; jp: number | null }[];
+  entries: CompEntry[];
   color: string;
-  cellValue: (e: any, key: string) => number | null;
+  cellValue: (e: CompEntry, key: string) => number | null;
 }) {
   const headerStyle = {
     backgroundColor: `${color}22`,

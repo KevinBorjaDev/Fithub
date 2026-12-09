@@ -22,7 +22,7 @@ está completo pero la app no funciona.
 
 ### 1. Autenticación
 
-En *Authentication → Providers*:
+En _Authentication → Providers_:
 
 - **Email**: habilitado. Definir si se exige confirmación de correo.
 - **Google** y **Apple**: habilitar y cargar client ID y secret de cada uno.
@@ -35,13 +35,13 @@ botones de Google y Apple solo si el proveedor está activo** en este dashboard.
 Mientras no lo estén, los botones aparecen deshabilitados con un aviso, en vez
 de fallar al pulsarlos. No hay que tocar código al activarlos.
 
-En *Authentication → URL Configuration*:
+En _Authentication → URL Configuration_:
 
 - **Site URL**: la URL de producción.
 - **Redirect URLs**: agregar la de producción, `http://localhost:3000` para
   desarrollo y, cuando exista la app móvil, su deep link.
 
-En *Authentication → Email Templates*: revisar los correos de confirmación y
+En _Authentication → Email Templates_: revisar los correos de confirmación y
 de recuperación de contraseña (la app tiene una ruta `/reset-password`).
 
 ### 2. Primer usuario administrador
@@ -58,23 +58,23 @@ values ('<UUID del usuario>', 'admin');
 ### 3. Variables de entorno
 
 Copiar `.env.example` a `.env` y completar con los valores de
-*Settings → API*. El `.env` está en `.gitignore` y no debe subirse.
+_Settings → API_. El `.env` está en `.gitignore` y no debe subirse.
 
 ## Storage
 
 Ocho buckets, todos **privados**. El acceso se resuelve con signed URLs
 (`createSignedUrl`) más las policies sobre `storage.objects`.
 
-| Bucket | Contenido | Límite |
-|---|---|---|
-| `patient-photos` | Fotos de progreso (4 ángulos por sesión) | 10 MB |
-| `photo-reference` | Imágenes de referencia de poses | 10 MB |
-| `measurement-references` | Referencias de medición | 10 MB |
-| `nutri-profile` | Fotos del perfil del nutricionista | 10 MB |
-| `avatars` | Avatares de usuario | 5 MB |
-| `patient-documents` | Exámenes de laboratorio, fichas | 25 MB |
-| `nutrition-plans` | Planes nutricionales | 25 MB |
-| `program-resources` | Material del programa | 50 MB |
+| Bucket                   | Contenido                                | Límite |
+| ------------------------ | ---------------------------------------- | ------ |
+| `patient-photos`         | Fotos de progreso (4 ángulos por sesión) | 10 MB  |
+| `photo-reference`        | Imágenes de referencia de poses          | 10 MB  |
+| `measurement-references` | Referencias de medición                  | 10 MB  |
+| `nutri-profile`          | Fotos del perfil del nutricionista       | 10 MB  |
+| `avatars`                | Avatares de usuario                      | 5 MB   |
+| `patient-documents`      | Exámenes de laboratorio, fichas          | 25 MB  |
+| `nutrition-plans`        | Planes nutricionales                     | 25 MB  |
+| `program-resources`      | Material del programa                    | 50 MB  |
 
 No pasarlos a públicos: contienen fotos de pacientes y estudios médicos.
 
@@ -84,8 +84,8 @@ No pasarlos a públicos: contienen fotos de pacientes y estudios médicos.
   reactivarlos a mano desde el dashboard. No incluye backups automáticos.
   El límite de 1 GB de Storage es el que esta app va a tocar primero.
 - **Transferencia de propiedad**: se hace de organización a organización desde
-  *Settings → General → Transfer project*. Conviene que el proyecto viva en una
+  _Settings → General → Transfer project_. Conviene que el proyecto viva en una
   organización dedicada a FitHub para que el traspaso sea limpio.
 - **Backup completo**: `pg_dump` sobre la cadena de conexión de
-  *Settings → Database*. Los archivos de Storage se respaldan aparte: un dump
+  _Settings → Database_. Los archivos de Storage se respaldan aparte: un dump
   de Postgres no incluye binarios.

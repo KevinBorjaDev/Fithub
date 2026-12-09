@@ -1,21 +1,19 @@
-# Routes
+# Rutas
 
-TanStack Start uses **file-based routing**. Every `.tsx` file in this directory
-defines a route. Do **not** create `src/pages/`, `src/routes/_app/index.tsx`, or
-`app/layout.tsx` — those are Next.js / Remix conventions. The only root layout
-is `src/routes/__root.tsx`.
+La app es una SPA con **TanStack Router** y rutas basadas en archivos. Cada `.tsx` de
+esta carpeta define una ruta; el plugin de Vite genera `src/routeTree.gen.ts` a partir
+de ellos (no se edita a mano).
 
-## Conventions
+## Convenciones
 
-| File                     | URL                                                     |
-| ------------------------ | ------------------------------------------------------- |
-| `index.tsx`              | `/`                                                     |
-| `about.tsx`              | `/about`                                                |
-| `users/index.tsx`        | `/users`                                                |
-| `users/$id.tsx`          | `/users/:id` (dynamic — bare `$`, no curly braces)      |
-| `posts/{-$category}.tsx` | `/posts/:category?` (optional segment)                  |
-| `files/$.tsx`            | `/files/*` (splat — read via `_splat` param, never `*`) |
-| `_layout.tsx`            | layout route (renders children via `<Outlet />`)        |
-| `__root.tsx`             | app shell — wraps every page; preserve `<Outlet />`     |
+| Archivo                        | URL                                                    |
+| ------------------------------ | ------------------------------------------------------ |
+| `index.tsx`                    | `/`                                                    |
+| `auth.tsx`                     | `/auth`                                                |
+| `users/$id.tsx`                | `/users/:id` (segmento dinámico, `$` sin llaves)       |
+| `_layout.tsx`                  | ruta de layout sin URL propia (renderiza `<Outlet />`) |
+| `_authenticated.dashboard.tsx` | `/dashboard`, dentro del layout `_authenticated`       |
+| `__root.tsx`                   | shell de la app; envuelve todas las páginas            |
 
-`routeTree.gen.ts` is auto-generated. Don't edit it by hand.
+`_authenticated.tsx` es el layout que exige sesión: todas las rutas
+`_authenticated.*.tsx` quedan protegidas por él.

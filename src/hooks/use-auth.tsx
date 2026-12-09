@@ -33,14 +33,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => sub.subscription.unsubscribe();
   }, []);
 
+  const sessionUserId = session?.user?.id ?? null;
+
   useEffect(() => {
-    if (!session?.user) {
+    if (!sessionUserId) {
       setRoles([]);
       setRolesUserId(null);
       setRolesLoading(false);
       return;
     }
-    const userId = session.user.id;
+    const userId = sessionUserId;
     setRolesLoading(true);
     supabase
       .from("user_roles")
@@ -57,7 +59,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setRolesUserId(userId);
         setRolesLoading(false);
       });
-  }, [session?.user?.id]);
+  }, [sessionUserId]);
 
   const rolesReadyForSession = !session?.user || rolesUserId === session.user.id;
 

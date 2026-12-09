@@ -49,7 +49,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/components/ui/dialog";
 import {
   AlertDialog,
@@ -297,7 +296,7 @@ function ResourceSection({
     if (!pendingFile) return;
     setUploading(true);
     try {
-      const safe = pendingFile.name.replace(/[^\w.\-]+/g, "_");
+      const safe = pendingFile.name.replace(/[^\w.-]+/g, "_");
       const path = `${category}/${Date.now()}-${safe}`;
       const { error: upErr } = await supabase.storage
         .from("program-resources")
@@ -1587,7 +1586,7 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
     if (!pendingFile || !uploadCat) return;
     setUploading(true);
     try {
-      const safe = pendingFile.name.replace(/[^\w.\-]+/g, "_");
+      const safe = pendingFile.name.replace(/[^\w.-]+/g, "_");
       const path = `materiales_educativos/${uploadCat.id}/${Date.now()}-${safe}`;
       const { error: upErr } = await supabase.storage
         .from("program-resources")

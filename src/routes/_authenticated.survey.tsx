@@ -317,7 +317,7 @@ function SurveyPage() {
     queryKey: ["monthly-survey", user?.id],
     queryFn: async () => {
       if (!user) return null;
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("monthly_surveys")
         .select("*")
         .eq("user_id", user.id)
@@ -340,7 +340,7 @@ function SurveyPage() {
     queryKey: ["monthly-survey-history", user?.id],
     queryFn: async () => {
       if (!user) return [];
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("monthly_surveys")
         .select("id, completed_at, created_at")
         .eq("user_id", user.id)
@@ -400,7 +400,7 @@ function SurveyPage() {
     if (needsNewSurvey && !creatingRef.current) {
       creatingRef.current = true;
       (async () => {
-        const { data, error } = await (supabase as any)
+        const { data, error } = await supabase
           .from("monthly_surveys")
           .insert({ user_id: user.id, answers: {} })
           .select()
@@ -422,7 +422,7 @@ function SurveyPage() {
       setAnswers(current.answers ?? {});
       initializedRef.current = true;
     }
-  }, [user, current?.id, isLocked, needsNewSurvey, queryClient]);
+  }, [user, current, isLocked, needsNewSurvey, queryClient]);
 
   const flushKey = async (key: string) => {
     // Wait until the survey row exists.
@@ -437,7 +437,7 @@ function SurveyPage() {
     }
     setStatus((s) => ({ ...s, [key]: "saving" }));
     const snapshot = answersRef.current;
-    const { error } = await (supabase as any)
+    const { error } = await supabase
       .from("monthly_surveys")
       .update({ answers: snapshot })
       .eq("id", surveyIdRef.current);
@@ -489,7 +489,7 @@ function SurveyPage() {
       if (debounceRefs.current[k]) clearTimeout(debounceRefs.current[k]);
     });
     for (const k of keys) await flushKey(k);
-    const { error } = await (supabase as any)
+    const { error } = await supabase
       .from("monthly_surveys")
       .update({ answers: answersRef.current, completed_at: new Date().toISOString() })
       .eq("id", surveyIdRef.current);

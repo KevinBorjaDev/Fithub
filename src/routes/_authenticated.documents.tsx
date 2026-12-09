@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   FileText,
   Upload,
@@ -290,7 +290,7 @@ function CategoryDetail({
     }
     setUploading(true);
     try {
-      const path = `${userId}/${category.key}/${Date.now()}-${file.name.replace(/[^\w.\-]+/g, "_")}`;
+      const path = `${userId}/${category.key}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const { error: upErr } = await supabase.storage
         .from("patient-documents")
         .upload(path, file, { contentType: file.type, upsert: false });

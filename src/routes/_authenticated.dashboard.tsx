@@ -453,17 +453,15 @@ function ModuleCard({
       const {
         data: { user },
       } = await supabase.auth.getUser();
-      const { error } = await supabase
-        .from("module_labels")
-        .upsert(
-          {
-            module_id: m.id,
-            title: t,
-            description: desc.trim() || null,
-            updated_by: user?.id ?? null,
-          },
-          { onConflict: "module_id" },
-        );
+      const { error } = await supabase.from("module_labels").upsert(
+        {
+          module_id: m.id,
+          title: t,
+          description: desc.trim() || null,
+          updated_by: user?.id ?? null,
+        },
+        { onConflict: "module_id" },
+      );
       if (error) throw error;
       toast.success("Nombre actualizado");
       qc.invalidateQueries({ queryKey: ["module-label", m.id] });

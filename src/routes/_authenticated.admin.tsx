@@ -341,8 +341,8 @@ function ConsultationCalendar({
     );
   }, [patients, selected]);
 
-  const today = new Date();
   const endingSoon = useMemo(() => {
+    const today = new Date();
     return patients
       .filter((p) => p.program_end_date)
       .map((p) => ({
@@ -351,7 +351,7 @@ function ConsultationCalendar({
       }))
       .filter((x) => x.days >= 0 && x.days <= 5)
       .sort((a, b) => a.days - b.days);
-  }, [patients, today]);
+  }, [patients]);
 
   return (
     <Card style={{ boxShadow: "var(--shadow-elegant)" }}>

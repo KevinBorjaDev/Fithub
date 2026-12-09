@@ -10,7 +10,6 @@ import {
   ExternalLink,
   Loader2,
   Save,
-  Check,
   AlertTriangle,
   CheckCircle2,
   FileBarChart,
@@ -33,7 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Progress } from "@/components/ui/progress";
-import { Checkbox } from "@/components/ui/checkbox";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { LOGO_URL } from "@/lib/assets";
@@ -334,14 +332,6 @@ function useDebouncedEffect(fn: () => void, deps: unknown[], delay = 700) {
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, deps);
-}
-
-function SaveIndicator({ status }: { status: "idle" | "saving" | "saved" | "error" }) {
-  if (status === "saving")
-    return <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" />;
-  if (status === "saved") return <Check className="h-3 w-3 text-emerald-600" />;
-  if (status === "error") return <AlertTriangle className="h-3 w-3 text-red-600" />;
-  return null;
 }
 
 // Replica los ejercicios/series de la Semana 1 hacia las semanas objetivo.
@@ -759,13 +749,7 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
           />
         </TabsContent>
         <TabsContent value="report" className="mt-4">
-          <SessionReport
-            plan={plan}
-            days={days ?? []}
-            exercises={exercises ?? []}
-            sets={sets ?? []}
-            weeks={weeks}
-          />
+          <SessionReport plan={plan} days={days ?? []} exercises={exercises ?? []} weeks={weeks} />
         </TabsContent>
       </Tabs>
     </div>
@@ -1184,7 +1168,6 @@ function DayPanel({
         <CardContent className="space-y-4">
           <DayExcelTable
             plan={plan}
-            day={day}
             exercises={exercises}
             sets={sets}
             isAdmin={isAdmin}
@@ -1199,7 +1182,6 @@ function DayPanel({
 
 function DayExcelTable({
   plan,
-  day,
   exercises,
   sets,
   isAdmin,
@@ -1207,7 +1189,6 @@ function DayExcelTable({
   adding,
 }: {
   plan: TrainingPlan;
-  day: TrainingDay;
   exercises: TrainingExercise[];
   sets: TrainingSet[];
   isAdmin: boolean;
@@ -1336,10 +1317,8 @@ function ExcelExerciseRow({
   isAdmin: boolean;
 }) {
   const qc = useQueryClient();
+  // El padre monta esta fila con key={exercise.id}: un ejercicio distinto remonta el estado.
   const [local, setLocal] = useState(exercise);
-  useEffect(() => {
-    setLocal(exercise);
-  }, [exercise.id]);
 
   useDebouncedEffect(() => {
     if (!isAdmin) return;
@@ -1716,522 +1695,6 @@ function ExcelSetCells({
   );
 }
 
-function ExerciseCard({
-  plan,
-  day,
-  allDays,
-  exercise,
-  allExercises,
-  sets,
-  allSets,
-  isAdmin,
-}: {
-  plan: TrainingPlan;
-  day: TrainingDay;
-  allDays: TrainingDay[];
-  exercise: TrainingExercise;
-  allExercises: TrainingExercise[];
-  sets: TrainingSet[];
-  allSets: TrainingSet[];
-  isAdmin: boolean;
-}) {
-  const qc = useQueryClient();
-  const [local, setLocal] = useState(exercise);
-  const [exStatus, setExStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [commentStatus, setCommentStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-
-  useEffect(() => {
-    setLocal(exercise);
-  }, [exercise.id]);
-
-  useDebouncedEffect(() => {
-    if (!isAdmin) return;
-    const changed =
-      local.order_num !== exercise.order_num ||
-      (local.muscle_group ?? "") !== (exercise.muscle_group ?? "") ||
-      local.exercise_name !== exercise.exercise_name ||
-      (local.comment ?? "") !== (exercise.comment ?? "") ||
-      (local.video_url ?? "") !== (exercise.video_url ?? "") ||
-      local.programmed_sets !== exercise.programmed_sets ||
-      (local.programmed_reps ?? "") !== (exercise.programmed_reps ?? "") ||
-      local.warmup_sets !== exercise.warmup_sets ||
-      (local.rest_seconds ?? null) !== (exercise.rest_seconds ?? null);
-    if (!changed) return;
-    setExStatus("saving");
-    supabase
-      .from("training_exercises")
-      .update({
-        order_num: local.order_num,
-        muscle_group: local.muscle_group,
-        exercise_name: local.exercise_name,
-        comment: local.comment,
-        video_url: local.video_url,
-        programmed_sets: local.programmed_sets,
-        programmed_reps: local.programmed_reps,
-        warmup_sets: local.warmup_sets,
-        rest_seconds: local.rest_seconds,
-      })
-      .eq("id", exercise.id)
-      .then(({ error }) => {
-        if (error) {
-          setExStatus("error");
-          toast.error(error.message);
-          return;
-        }
-        setExStatus("saved");
-        qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-        setTimeout(() => setExStatus("idle"), 1500);
-      });
-  }, [
-    local.order_num,
-    local.muscle_group,
-    local.exercise_name,
-    local.comment,
-    local.video_url,
-    local.programmed_sets,
-    local.programmed_reps,
-    local.warmup_sets,
-    local.rest_seconds,
-  ]);
-
-  useDebouncedEffect(() => {
-    if ((local.patient_comment ?? "") === (exercise.patient_comment ?? "")) return;
-    setCommentStatus("saving");
-    supabase
-      .from("training_exercises")
-      .update({ patient_comment: local.patient_comment ?? "" })
-      .eq("id", exercise.id)
-      .then(({ error }) => {
-        if (error) {
-          setCommentStatus("error");
-          toast.error(error.message);
-          return;
-        }
-        setCommentStatus("saved");
-        qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-        setTimeout(() => setCommentStatus("idle"), 1500);
-      });
-  }, [local.patient_comment]);
-
-  const deleteEx = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("training_exercises").delete().eq("id", exercise.id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
-    },
-  });
-
-  const addSet = useMutation({
-    mutationFn: async () => {
-      if (sets.length >= 3) throw new Error("Máximo 3 series");
-      const next = (sets[sets.length - 1]?.set_number ?? 0) + 1;
-      const { error } = await supabase
-        .from("training_sets")
-        .insert({ exercise_id: exercise.id, set_number: next });
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] }),
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  const removeSet = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("training_sets").delete().eq("id", id);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] }),
-  });
-
-  // Current load
-  const currentLoad = sets.reduce(
-    (acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0),
-    0,
-  );
-
-  // Previous week same day + same order_num + same exercise_name matching
-  const prevWeekDay = allDays.find(
-    (d) => d.week_number === day.week_number - 1 && d.day_number === day.day_number,
-  );
-  const prevEx = prevWeekDay
-    ? allExercises.find((e) => e.day_id === prevWeekDay.id && e.order_num === exercise.order_num)
-    : null;
-  const prevSets = prevEx ? allSets.filter((s) => s.exercise_id === prevEx.id) : [];
-  const prevLoad = prevSets.reduce(
-    (acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0),
-    0,
-  );
-  const loadColor =
-    prevLoad === 0
-      ? "bg-muted"
-      : currentLoad > prevLoad
-        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-        : currentLoad < prevLoad
-          ? "bg-red-500/15 text-red-700 dark:text-red-300"
-          : "bg-amber-500/15 text-amber-700 dark:text-amber-300";
-
-  return (
-    <div className="rounded-lg border p-4 space-y-3">
-      <div className="flex items-center justify-between">
-        <div className="text-xs text-muted-foreground">Ejercicio #{exercise.order_num}</div>
-        {isAdmin && (
-          <div className="flex items-center gap-2">
-            <SaveIndicator status={exStatus} />
-            <span className="text-xs text-muted-foreground">
-              {exStatus === "saving"
-                ? "Guardando…"
-                : exStatus === "saved"
-                  ? "Guardado"
-                  : "Guardado automático"}
-            </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (confirm("¿Eliminar ejercicio?")) deleteEx.mutate();
-              }}
-            >
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-      </div>
-      <div className="grid gap-3 md:grid-cols-12">
-        <div className="md:col-span-1">
-          <Label className="text-xs">N°</Label>
-          <Input
-            type="number"
-            value={local.order_num}
-            onChange={(e) => setLocal({ ...local, order_num: Number(e.target.value) })}
-            disabled={!isAdmin}
-          />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="text-xs">Grupo muscular</Label>
-          {isAdmin ? (
-            <Select
-              value={local.muscle_group ?? ""}
-              onValueChange={(v) => setLocal({ ...local, muscle_group: v, exercise_name: "" })}
-            >
-              <SelectTrigger>
-                <SelectValue placeholder="Elegir grupo" />
-              </SelectTrigger>
-              <SelectContent>
-                {MUSCLE_GROUPS.map((g) => (
-                  <SelectItem key={g} value={g}>
-                    {g}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          ) : (
-            <Input value={local.muscle_group ?? ""} disabled />
-          )}
-        </div>
-        <div className="md:col-span-3">
-          <Label className="text-xs">Ejercicio</Label>
-          {isAdmin ? (
-            (() => {
-              const opts = (local.muscle_group && EXERCISE_CATALOG[local.muscle_group]) || [];
-              const isCustom = !!local.exercise_name && !opts.includes(local.exercise_name);
-              return (
-                <div className="space-y-1">
-                  <Select
-                    value={isCustom ? "__custom__" : local.exercise_name}
-                    onValueChange={(v) => {
-                      if (v === "__custom__")
-                        setLocal({ ...local, exercise_name: local.exercise_name || "" });
-                      else setLocal({ ...local, exercise_name: v });
-                    }}
-                    disabled={!local.muscle_group}
-                  >
-                    <SelectTrigger>
-                      <SelectValue
-                        placeholder={
-                          local.muscle_group ? "Elegir ejercicio" : "Elige grupo muscular primero"
-                        }
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {opts.map((n) => (
-                        <SelectItem key={n} value={n}>
-                          {n}
-                        </SelectItem>
-                      ))}
-                      <SelectItem value="__custom__">Otro (personalizado)…</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  {isCustom && (
-                    <Input
-                      value={local.exercise_name}
-                      placeholder="Nombre personalizado"
-                      onChange={(e) => setLocal({ ...local, exercise_name: e.target.value })}
-                    />
-                  )}
-                </div>
-              );
-            })()
-          ) : (
-            <Input value={local.exercise_name} disabled />
-          )}
-        </div>
-        <div className="md:col-span-3">
-          <Label className="text-xs">Comentario</Label>
-          <Input
-            value={local.comment ?? ""}
-            onChange={(e) => setLocal({ ...local, comment: e.target.value })}
-            disabled={!isAdmin}
-          />
-        </div>
-        <div className="md:col-span-3">
-          <Label className="text-xs">Link del video (Drive)</Label>
-          <div className="flex gap-1">
-            <Input
-              value={local.video_url ?? ""}
-              placeholder="https://drive.google.com/..."
-              onChange={(e) => setLocal({ ...local, video_url: e.target.value })}
-              disabled={!isAdmin}
-            />
-            {exercise.video_url && (
-              <a
-                href={exercise.video_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center rounded-md border px-2 hover:bg-accent"
-              >
-                <ExternalLink className="h-4 w-4" />
-              </a>
-            )}
-          </div>
-        </div>
-
-        <div className="md:col-span-2">
-          <Label className="text-xs">Series prog.</Label>
-          <Input
-            type="number"
-            value={local.programmed_sets}
-            onChange={(e) => setLocal({ ...local, programmed_sets: Number(e.target.value) })}
-            disabled={!isAdmin}
-          />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="text-xs">Repeticiones</Label>
-          <Input
-            value={local.programmed_reps ?? ""}
-            placeholder="8-10"
-            onChange={(e) => setLocal({ ...local, programmed_reps: e.target.value })}
-            disabled={!isAdmin}
-          />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="text-xs">Series aproximación</Label>
-          <Input
-            type="number"
-            value={local.warmup_sets}
-            onChange={(e) => setLocal({ ...local, warmup_sets: Number(e.target.value) })}
-            disabled={!isAdmin}
-          />
-        </div>
-        <div className="md:col-span-2">
-          <Label className="text-xs">Descanso (seg)</Label>
-          <Input
-            type="number"
-            value={local.rest_seconds ?? ""}
-            onChange={(e) =>
-              setLocal({ ...local, rest_seconds: e.target.value ? Number(e.target.value) : null })
-            }
-            disabled={!isAdmin}
-          />
-        </div>
-      </div>
-
-      {/* Sets table */}
-      <div className="rounded-md border overflow-x-auto">
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50">
-            <tr>
-              <th className="p-2 text-left">Serie</th>
-              <th className="p-2 text-left">Peso (kg)</th>
-              <th className="p-2 text-left">Reps</th>
-              <th className="p-2 text-left">RIR</th>
-              <th className="p-2 text-left">Peso × Reps</th>
-              {isAdmin && <th className="p-2"></th>}
-            </tr>
-          </thead>
-          <tbody>
-            {sets.map((s) => (
-              <SetRow
-                key={s.id}
-                planId={plan.id}
-                set={s}
-                isAdmin={isAdmin}
-                onDelete={() => removeSet.mutate(s.id)}
-              />
-            ))}
-            <tr className="bg-muted/30 font-medium">
-              <td className="p-2" colSpan={4}>
-                Suma de carga
-              </td>
-              <td className={`p-2 ${loadColor}`}>
-                {currentLoad.toLocaleString()} kg·rep
-                {prevLoad > 0 && (
-                  <span className="ml-2 text-xs opacity-80">
-                    (S{day.week_number - 1}: {prevLoad.toLocaleString()})
-                  </span>
-                )}
-              </td>
-              {isAdmin && <td></td>}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      {isAdmin && sets.length < 3 && (
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() => addSet.mutate()}
-          disabled={addSet.isPending}
-        >
-          <Plus className="mr-1 h-4 w-4" /> Agregar serie
-        </Button>
-      )}
-
-      {/* Patient comment box */}
-      <div className="rounded-md border bg-muted/20 p-3">
-        <div className="flex items-center justify-between mb-1">
-          <Label className="text-xs font-medium">Comentario del paciente</Label>
-          <div className="flex items-center gap-1">
-            <SaveIndicator status={commentStatus} />
-            <span className="text-[10px] text-muted-foreground">
-              {commentStatus === "saving"
-                ? "Guardando…"
-                : commentStatus === "saved"
-                  ? "Guardado"
-                  : "Autoguardado"}
-            </span>
-          </div>
-        </div>
-        <Textarea
-          value={local.patient_comment ?? ""}
-          placeholder="Escribe aquí tu comentario sobre el ejercicio (sensación, dolor, técnica, etc.)"
-          rows={2}
-          className="mt-1"
-          onChange={(e) => setLocal({ ...local, patient_comment: e.target.value })}
-        />
-      </div>
-    </div>
-  );
-}
-
-function SetRow({
-  planId,
-  set,
-  isAdmin,
-  onDelete,
-}: {
-  planId: string;
-  set: TrainingSet;
-  isAdmin: boolean;
-  onDelete: () => void;
-}) {
-  const qc = useQueryClient();
-  const [weight, setWeight] = useState<string>(set.weight?.toString() ?? "");
-  const [reps, setReps] = useState<string>(set.reps?.toString() ?? "");
-  const [rir, setRir] = useState<string>(set.rir?.toString() ?? "");
-  const [dirty, setDirty] = useState(false);
-
-  useEffect(() => {
-    setWeight(set.weight?.toString() ?? "");
-    setReps(set.reps?.toString() ?? "");
-    setRir(set.rir?.toString() ?? "");
-    setDirty(false);
-  }, [set.id, set.weight, set.reps, set.rir]);
-
-  const save = useMutation({
-    mutationFn: async () => {
-      const patch: Partial<TrainingSet> = {
-        weight: weight === "" ? null : Number(weight),
-        reps: reps === "" ? null : Number(reps),
-      };
-      if (isAdmin) patch.rir = rir === "" ? null : rir;
-      const { error } = await supabase.from("training_sets").update(patch).eq("id", set.id);
-      if (error) throw error;
-    },
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "sets", planId] });
-      setDirty(false);
-      toast.success("Serie guardada");
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
-
-  // Auto-save on blur when dirty
-  const onBlur = () => {
-    if (dirty) save.mutate();
-  };
-
-  const total = (Number(weight) || 0) * (Number(reps) || 0);
-
-  return (
-    <tr className="border-t">
-      <td className="p-2">Serie {set.set_number}</td>
-      <td className="p-2">
-        <Input
-          type="number"
-          step="0.5"
-          value={weight}
-          className="h-8 w-24"
-          onChange={(e) => {
-            setWeight(e.target.value);
-            setDirty(true);
-          }}
-          onBlur={onBlur}
-        />
-      </td>
-      <td className="p-2">
-        <Input
-          type="number"
-          value={reps}
-          className="h-8 w-20"
-          onChange={(e) => {
-            setReps(e.target.value);
-            setDirty(true);
-          }}
-          onBlur={onBlur}
-        />
-      </td>
-      <td className="p-2">
-        <Input
-          type="text"
-          value={rir}
-          className="h-8 w-20"
-          placeholder="0-5, F, P"
-          disabled={!isAdmin}
-          onChange={(e) => {
-            const v = e.target.value.toUpperCase();
-            if (v === "" || v === "F" || v === "P" || /^\d+$/.test(v)) {
-              setRir(v);
-              setDirty(true);
-            }
-          }}
-          onBlur={onBlur}
-        />
-      </td>
-      <td className="p-2">{total.toLocaleString()}</td>
-      {isAdmin && (
-        <td className="p-2">
-          <Button size="icon" variant="ghost" onClick={onDelete}>
-            <Trash2 className="h-4 w-4" />
-          </Button>
-        </td>
-      )}
-    </tr>
-  );
-}
-
 function SessionReport({
   plan,
   days,
@@ -2241,7 +1704,6 @@ function SessionReport({
   plan: TrainingPlan;
   days: TrainingDay[];
   exercises: TrainingExercise[];
-  sets: TrainingSet[];
   weeks: number[];
 }) {
   const qc = useQueryClient();
@@ -2378,7 +1840,7 @@ function SessionReport({
       doc.text("Plan de entrenamiento", pageW / 2, headerY + 28, { align: "center" });
 
       // Patient & plan info
-      let y = headerY + logoSize + 20;
+      const y = headerY + logoSize + 20;
       doc.setDrawColor(220, 220, 220);
       doc.line(40, y - 8, pageW - 40, y - 8);
       const patientName = profile?.full_name?.trim() || "—";

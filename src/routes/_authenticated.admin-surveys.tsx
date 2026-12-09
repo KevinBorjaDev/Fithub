@@ -76,7 +76,7 @@ function AdminSurveysPage() {
     queryKey: ["admin", "surveys", "all"],
     enabled: isAdmin,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("monthly_surveys")
         .select("id,user_id,answers,completed_at,created_at")
         .not("completed_at", "is", null)

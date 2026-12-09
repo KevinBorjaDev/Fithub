@@ -241,7 +241,6 @@ function PhotosPage() {
                   session={s}
                   onOpen={() => setOpenSessionId(s.id)}
                   onDelete={() => deleteSession.mutate(s.id)}
-                  canDelete={!isAdmin || isAdmin}
                 />
               ))}
             </div>
@@ -276,7 +275,6 @@ function SessionCard({
   session: PhotoSession;
   onOpen: () => void;
   onDelete: () => void;
-  canDelete: boolean;
 }) {
   const { data: count } = useQuery({
     queryKey: ["photo-count", session.id],
@@ -401,7 +399,7 @@ function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
     }
     setUploading(true);
     try {
-      const path = `reference/${Date.now()}-${file.name.replace(/[^\w.\-]+/g, "_")}`;
+      const path = `reference/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
       const { error: upErr } = await supabase.storage
         .from("photo-reference")
         .upload(path, file, { contentType: file.type, upsert: false });

@@ -103,7 +103,7 @@ export function NotificationsBell() {
     queryKey: ["notifications", user?.id],
     enabled: !!user?.id,
     queryFn: async () => {
-      const { data, error } = await (supabase as any)
+      const { data, error } = await supabase
         .from("notifications")
         .select("*")
         .order("created_at", { ascending: false })
@@ -159,7 +159,7 @@ export function NotificationsBell() {
 
   async function markAllRead() {
     if (!user?.id || unread === 0) return;
-    await (supabase as any)
+    await supabase
       .from("notifications")
       .update({ read_at: new Date().toISOString() })
       .is("read_at", null)
@@ -168,16 +168,13 @@ export function NotificationsBell() {
   }
 
   async function markRead(id: string) {
-    await (supabase as any)
-      .from("notifications")
-      .update({ read_at: new Date().toISOString() })
-      .eq("id", id);
+    await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
     qc.invalidateQueries({ queryKey: ["notifications", user?.id] });
   }
 
   async function removeAll() {
     if (!user?.id) return;
-    await (supabase as any).from("notifications").delete().eq("user_id", user.id);
+    await supabase.from("notifications").delete().eq("user_id", user.id);
     qc.invalidateQueries({ queryKey: ["notifications", user.id] });
   }
 
