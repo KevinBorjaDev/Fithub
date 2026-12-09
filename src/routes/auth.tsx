@@ -3,8 +3,14 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { supabase } from "@/integrations/supabase/client";
-import { signInWithProvider, useEnabledOAuthProviders } from "@/integrations/supabase/oauth";
+import {
+  requestPasswordReset,
+  signInWithPassword,
+  signInWithProvider,
+  signUp,
+} from "@/features/auth/api";
+import { useEnabledOAuthProviders } from "@/features/auth/queries";
+import { errorMessage } from "@/lib/errors";
 import { useAuth } from "@/hooks/use-auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
@@ -60,13 +66,14 @@ function AuthPage() {
     if (!emailRes.success) return toast.error(emailRes.error.issues[0].message);
     if (!passRes.success) return toast.error(passRes.error.issues[0].message);
     setBusy(true);
-    const { error } = await supabase.auth.signInWithPassword({
-      email: emailRes.data,
-      password: passRes.data,
-    });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success("¡Bienvenido!");
+    try {
+      await signInWithPassword(emailRes.data, passRes.data);
+      toast.success("¡Bienvenido!");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSignUp = async (e: React.FormEvent) => {
@@ -76,17 +83,18 @@ function AuthPage() {
     if (!emailRes.success) return toast.error(emailRes.error.issues[0].message);
     if (!passRes.success) return toast.error(passRes.error.issues[0].message);
     setBusy(true);
-    const { error } = await supabase.auth.signUp({
-      email: emailRes.data,
-      password: passRes.data,
-      options: {
-        emailRedirectTo: window.location.origin,
-        data: { full_name: fullName.trim() || undefined },
-      },
-    });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success("Cuenta creada. Ya puedes ingresar.");
+    try {
+      await signUp({
+        email: emailRes.data,
+        password: passRes.data,
+        fullName: fullName.trim() || undefined,
+      });
+      toast.success("Cuenta creada. Ya puedes ingresar.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleForgot = async (e: React.FormEvent) => {
@@ -94,18 +102,21 @@ function AuthPage() {
     const emailRes = emailSchema.safeParse(email);
     if (!emailRes.success) return toast.error(emailRes.error.issues[0].message);
     setBusy(true);
-    const { error } = await supabase.auth.resetPasswordForEmail(emailRes.data, {
-      redirectTo: `${window.location.origin}/reset-password`,
-    });
-    setBusy(false);
-    if (error) return toast.error(error.message);
-    toast.success("Revisa tu correo para restablecer la contraseña.");
+    try {
+      await requestPasswordReset(emailRes.data);
+      toast.success("Revisa tu correo para restablecer la contraseña.");
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleOAuth = async (provider: "google" | "apple", label: string) => {
     setBusy(true);
-    const { error } = await signInWithProvider(provider);
-    if (error) {
+    try {
+      await signInWithProvider(provider);
+    } catch {
       setBusy(false);
       toast.error(`No se pudo iniciar sesión con ${label}`);
     }

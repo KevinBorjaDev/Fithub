@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   FileText,
   Upload,
@@ -19,8 +19,15 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Enums, Tables } from "@/integrations/supabase/types";
+import {
+  deleteDocument,
+  documentDownloadUrl,
+  updateDocument,
+  uploadDocument,
+  type DocCategory,
+  type PatientDocument,
+} from "@/features/documents/api";
+import { documentKeys, useDocumentCount, useDocuments } from "@/features/documents/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -54,8 +61,6 @@ export const Route = createFileRoute("/_authenticated/documents")({
   }),
   component: DocumentsPage,
 });
-
-type DocCategory = Enums<"document_category">;
 
 const CATEGORIES: {
   key: DocCategory;
@@ -92,7 +97,7 @@ const CATEGORIES: {
 const ALLOWED_EXT = ["pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "zip"];
 const MAX_MB = 25;
 
-type DocRow = Tables<"documents">;
+type DocRow = PatientDocument;
 
 function formatDate(d: string) {
   const parsed = new Date(d + "T00:00:00");
@@ -192,18 +197,7 @@ function CategoryCard({
   userId: string;
   onOpen: () => void;
 }) {
-  const { data: count } = useQuery({
-    queryKey: ["doc-count", userId, category.key],
-    queryFn: async () => {
-      const { count, error } = await supabase
-        .from("documents")
-        .select("*", { count: "exact", head: true })
-        .eq("user_id", userId)
-        .eq("category", category.key);
-      if (error) throw error;
-      return count ?? 0;
-    },
-  });
+  const { data: count } = useDocumentCount(userId, category.key);
   const Icon = category.icon;
   return (
     <button
@@ -241,23 +235,10 @@ function CategoryDetail({
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
-  const { data: docs, isLoading } = useQuery({
-    queryKey: ["documents", userId, category.key],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("documents")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("category", category.key)
-        .order("document_date", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: docs, isLoading } = useDocuments(userId, category.key);
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["documents", userId, category.key] });
-    qc.invalidateQueries({ queryKey: ["doc-count", userId, category.key] });
+    qc.invalidateQueries({ queryKey: documentKeys.category(userId, category.key) });
   };
 
   const onUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -275,24 +256,12 @@ function CategoryDetail({
     }
     setUploading(true);
     try {
-      const path = `${userId}/${category.key}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-      const { error: upErr } = await supabase.storage
-        .from("patient-documents")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (upErr) throw upErr;
-      const { error: insErr } = await supabase.from("documents").insert({
-        user_id: userId,
+      await uploadDocument({
+        userId,
         category: category.key,
-        storage_path: path,
-        original_filename: file.name,
-        mime_type: file.type || null,
-        size_bytes: file.size,
-        document_date: todayInLima(),
+        file,
+        documentDate: todayInLima(),
       });
-      if (insErr) {
-        await supabase.storage.from("patient-documents").remove([path]);
-        throw insErr;
-      }
       toast.success("Documento subido");
       refresh();
     } catch (err) {
@@ -415,11 +384,7 @@ function DocumentItem({
     }
     setSavingDate(true);
     try {
-      const { error } = await supabase
-        .from("documents")
-        .update({ document_date: newDate })
-        .eq("id", doc.id);
-      if (error) throw error;
+      await updateDocument(doc.id, { document_date: newDate });
       toast.success("Fecha actualizada");
       setEditingDate(false);
       onChanged();
@@ -433,11 +398,7 @@ function DocumentItem({
   const savePatient = async () => {
     setSavingPatient(true);
     try {
-      const { error } = await supabase
-        .from("documents")
-        .update({ patient_comment: patientComment })
-        .eq("id", doc.id);
-      if (error) throw error;
+      await updateDocument(doc.id, { patient_comment: patientComment });
       toast.success("Comentario guardado");
       onChanged();
     } catch (err) {
@@ -450,11 +411,7 @@ function DocumentItem({
   const saveNutri = async () => {
     setSavingNutri(true);
     try {
-      const { error } = await supabase
-        .from("documents")
-        .update({ nutritionist_comment: nutriComment })
-        .eq("id", doc.id);
-      if (error) throw error;
+      await updateDocument(doc.id, { nutritionist_comment: nutriComment });
       toast.success("Comentario guardado");
       onChanged();
     } catch (err) {
@@ -465,21 +422,17 @@ function DocumentItem({
   };
 
   const download = async () => {
-    const { data, error } = await supabase.storage
-      .from("patient-documents")
-      .createSignedUrl(doc.storage_path, 300, { download: doc.original_filename });
-    if (error || !data?.signedUrl) {
+    const url = await documentDownloadUrl(doc);
+    if (!url) {
       toast.error("No se pudo generar el enlace");
       return;
     }
-    window.open(data.signedUrl, "_blank");
+    window.open(url, "_blank");
   };
 
   const remove = async () => {
     try {
-      await supabase.storage.from("patient-documents").remove([doc.storage_path]);
-      const { error } = await supabase.from("documents").delete().eq("id", doc.id);
-      if (error) throw error;
+      await deleteDocument(doc);
       toast.success("Documento eliminado");
       onChanged();
     } catch (err) {

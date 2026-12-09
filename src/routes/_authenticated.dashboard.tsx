@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import {
   Camera,
   FileText,
@@ -21,7 +21,11 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
+import { uploadAvatar } from "@/features/profiles/api";
+import { profileKeys, useProfile } from "@/features/profiles/queries";
+import { saveModuleLabel } from "@/features/modules/api";
+import { moduleKeys, useModuleLabel } from "@/features/modules/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -139,44 +143,14 @@ function DashboardPage() {
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [avatarSrc, setAvatarSrc] = useState<string | undefined>(undefined);
 
-  const { data: profile } = useQuery({
-    queryKey: ["profile", user?.id],
-    queryFn: async () => {
-      if (!user) return null;
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("*")
-        .eq("id", user.id)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-    enabled: !!user,
-  });
+  const { data: profile } = useProfile(user?.id);
 
-  useEffect(() => {
-    let cancelled = false;
-    const raw = profile?.avatar_url;
-    if (!raw) {
-      setAvatarSrc(undefined);
-      return;
-    }
-    if (raw.startsWith("http")) {
-      setAvatarSrc(raw);
-      return;
-    }
-    supabase.storage
-      .from("avatars")
-      .createSignedUrl(raw, 3600)
-      .then(({ data }) => {
-        if (!cancelled) setAvatarSrc(data?.signedUrl);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [profile?.avatar_url]);
+  // avatar_url puede ser una URL externa (p. ej. la foto de Google) o una ruta del bucket.
+  const rawAvatar = profile?.avatar_url ?? null;
+  const isExternalAvatar = !!rawAvatar && rawAvatar.startsWith("http");
+  const { data: signedAvatar } = useSignedUrl(BUCKETS.avatars, isExternalAvatar ? null : rawAvatar);
+  const avatarSrc = (isExternalAvatar ? rawAvatar : signedAvatar) ?? undefined;
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -192,18 +166,8 @@ function DashboardPage() {
     }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = `${user.id}/avatar-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("avatars")
-        .upload(path, file, { upsert: true, contentType: file.type });
-      if (upErr) throw upErr;
-      const { error: updErr } = await supabase
-        .from("profiles")
-        .update({ avatar_url: path })
-        .eq("id", user.id);
-      if (updErr) throw updErr;
-      await queryClient.invalidateQueries({ queryKey: ["profile", user.id] });
+      await uploadAvatar(user.id, file);
+      await queryClient.invalidateQueries({ queryKey: profileKeys.all });
       toast.success("Foto actualizada");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir la foto");
@@ -410,18 +374,7 @@ function ModuleCard({
   const [title, setTitle] = useState<string>(m.title);
   const [desc, setDesc] = useState<string>(m.desc);
 
-  const { data: label } = useQuery({
-    queryKey: ["module-label", m.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("module_labels")
-        .select("title, description")
-        .eq("module_id", m.id)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: label } = useModuleLabel(m.id);
 
   const displayTitle = label?.title ?? m.title;
   const displayDesc = label?.description ?? m.desc;
@@ -450,21 +403,9 @@ function ModuleCard({
     }
     setSaving(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase.from("module_labels").upsert(
-        {
-          module_id: m.id,
-          title: t,
-          description: desc.trim() || null,
-          updated_by: user?.id ?? null,
-        },
-        { onConflict: "module_id" },
-      );
-      if (error) throw error;
+      await saveModuleLabel({ moduleId: m.id, title: t, description: desc.trim() || null });
       toast.success("Nombre actualizado");
-      qc.invalidateQueries({ queryKey: ["module-label", m.id] });
+      qc.invalidateQueries({ queryKey: moduleKeys.label(m.id) });
       setEditing(false);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al guardar");

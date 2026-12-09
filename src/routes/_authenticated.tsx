@@ -1,12 +1,11 @@
 import { createFileRoute, Outlet, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { LogOut, LayoutDashboard, ShieldCheck, ShieldAlert } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
-import { supabase } from "@/integrations/supabase/client";
+import { useProfile } from "@/features/profiles/queries";
 import { NotificationsBell } from "@/components/notifications-bell";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -21,19 +20,7 @@ function AuthenticatedLayout() {
     if (!loading && !session) navigate({ to: "/auth", replace: true });
   }, [loading, session, navigate]);
 
-  const { data: profile, isLoading: profileLoading } = useQuery({
-    queryKey: ["me", "active", session?.user?.id],
-    enabled: !!session?.user?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("is_active")
-        .eq("id", session!.user.id)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: profile, isLoading: profileLoading } = useProfile(session?.user?.id);
 
   if (loading || !session) {
     return <div className="min-h-screen bg-background" aria-hidden />;

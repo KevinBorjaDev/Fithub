@@ -31,13 +31,9 @@ import {
 } from "@/components/ui/accordion";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/use-auth";
-import {
-  useNutriPhotos,
-  useNutriProfile,
-  useSignedUrls,
-  type NutriItem,
-  type NutriPhoto,
-} from "@/lib/nutri-profile";
+import type { NutriItem, NutriPhoto } from "@/features/nutri/api";
+import { useNutriPhotos, useNutriProfile } from "@/features/nutri/queries";
+import { BUCKETS, useSignedUrls } from "@/integrations/supabase/storage";
 
 const SECTION_META: Record<string, { icon: typeof Sparkles; label: string }> = {
   who: { icon: Sparkles, label: "¿Quién soy?" },
@@ -132,7 +128,7 @@ export function KnowYourNutri() {
     if (profile?.photo_path) list.push(profile.photo_path);
     return list;
   }, [photos, profile?.photo_path]);
-  const { data: urls } = useSignedUrls(paths);
+  const { data: urls } = useSignedUrls(BUCKETS.nutriProfile, paths);
   const urlMap = urls ?? {};
 
   if (!profile) return null;

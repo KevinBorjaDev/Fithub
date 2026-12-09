@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -16,8 +16,36 @@ import {
 } from "lucide-react";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Enums, Tables } from "@/integrations/supabase/types";
+import {
+  addTrainingExercise,
+  clearDayProgress,
+  createTrainingDay,
+  createTrainingPlan,
+  deleteSessionHistoryEntry,
+  deleteTrainingDay,
+  deleteTrainingExercise,
+  finishTrainingSession,
+  replicateWeek1,
+  saveTrainingSet,
+  updateTrainingDay,
+  updateTrainingExercise,
+  updateTrainingPlan,
+  type DayType,
+  type TrainingDay,
+  type TrainingExercise,
+  type TrainingPlan,
+  type TrainingSet,
+} from "@/features/training/api";
+import {
+  trainingKeys,
+  useSessionHistory,
+  useTrainingDays,
+  useTrainingExercises,
+  useTrainingPlan,
+  useTrainingSets,
+} from "@/features/training/queries";
+import { useProfile, useProfiles } from "@/features/profiles/queries";
+import { errorMessage } from "@/lib/errors";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -79,12 +107,6 @@ export const Route = createFileRoute("/_authenticated/training")({
   }),
   component: TrainingPage,
 });
-
-type TrainingPlan = Tables<"training_plans">;
-type DayType = Enums<"training_day_type">;
-type TrainingDay = Tables<"training_days">;
-type TrainingExercise = Tables<"training_exercises">;
-type TrainingSet = Tables<"training_sets">;
 
 const DAY_TYPES = [
   { value: "push_day", label: "Push day" },
@@ -299,77 +321,6 @@ function useDebouncedEffect(fn: () => void, deps: unknown[], delay = 700) {
   }, deps);
 }
 
-// Replica los ejercicios/series de la Semana 1 hacia las semanas objetivo.
-// Solo copia en días que aún no tienen ejercicios, para no sobrescribir progreso.
-async function replicateWeek1({
-  planId,
-  days,
-  exercises,
-  sets,
-  targetWeeks,
-}: {
-  planId: string;
-  days: TrainingDay[];
-  exercises: TrainingExercise[];
-  sets: TrainingSet[];
-  targetWeeks: number[];
-}) {
-  const week1Days = days.filter((d) => d.week_number === 1);
-  if (week1Days.length === 0) return;
-  for (const w of targetWeeks) {
-    for (const srcDay of week1Days) {
-      let targetDay = days.find((d) => d.week_number === w && d.day_number === srcDay.day_number);
-      if (!targetDay) {
-        const { data, error } = await supabase
-          .from("training_days")
-          .insert({
-            plan_id: planId,
-            week_number: w,
-            day_number: srcDay.day_number,
-            day_type: srcDay.day_type,
-            title: srcDay.title,
-          })
-          .select()
-          .single();
-        if (error) throw error;
-        targetDay = data;
-      } else {
-        const existing = exercises.filter((e) => e.day_id === targetDay!.id);
-        if (existing.length > 0) continue; // ya tiene rutina, no sobrescribir
-      }
-      const srcExs = exercises.filter((e) => e.day_id === srcDay.id);
-      for (const ex of srcExs) {
-        const { data: newEx, error: exErr } = await supabase
-          .from("training_exercises")
-          .insert({
-            day_id: targetDay.id,
-            order_num: ex.order_num,
-            muscle_group: ex.muscle_group,
-            exercise_name: ex.exercise_name,
-            comment: ex.comment,
-            video_url: ex.video_url,
-            programmed_sets: ex.programmed_sets,
-            programmed_reps: ex.programmed_reps,
-            warmup_sets: ex.warmup_sets,
-            rest_seconds: ex.rest_seconds,
-          })
-          .select()
-          .single();
-        if (exErr) throw exErr;
-        const srcSets = sets.filter((s) => s.exercise_id === ex.id);
-        if (srcSets.length > 0) {
-          const { error: sErr } = await supabase
-            .from("training_sets")
-            .insert(
-              srcSets.map((s) => ({ exercise_id: newEx.id, set_number: s.set_number, rir: s.rir })),
-            );
-          if (sErr) throw sErr;
-        }
-      }
-    }
-  }
-}
-
 function TrainingPage() {
   const { user, isAdmin, loading } = useAuth();
   const qc = useQueryClient();
@@ -381,18 +332,7 @@ function TrainingPage() {
 
   const targetUserId = isAdmin ? selectedPatient : (user?.id ?? null);
 
-  const { data: patients } = useQuery({
-    queryKey: ["training", "patients"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id,full_name,email")
-        .order("full_name", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: patients } = useProfiles({ enabled: isAdmin });
 
   useEffect(() => {
     if (isAdmin && !selectedPatient && patients && patients.length > 0) {
@@ -400,42 +340,15 @@ function TrainingPage() {
     }
   }, [isAdmin, selectedPatient, patients]);
 
-  const { data: plan, isLoading: planLoading } = useQuery({
-    queryKey: ["training", "plan", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("training_plans")
-        .select("*")
-        .eq("user_id", targetUserId!)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: plan, isLoading: planLoading } = useTrainingPlan(targetUserId);
 
   const createPlan = useMutation({
     mutationFn: async () => {
       if (!targetUserId) throw new Error("Sin paciente");
-      const { data, error } = await supabase
-        .from("training_plans")
-        .insert({
-          user_id: targetUserId,
-          title: "Rutina semanal",
-          objective: "",
-          start_date: new Date().toISOString().slice(0, 10),
-          weeks_count: 1,
-          created_by: user?.id ?? null,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
+      return createTrainingPlan({ userId: targetUserId, createdBy: user?.id ?? null });
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "plan", targetUserId] });
+      qc.invalidateQueries({ queryKey: trainingKeys.plans() });
       toast.success("Plan creado");
     },
     onError: (e: Error) => toast.error(e.message),
@@ -535,17 +448,13 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
 
   const saveInfo = useMutation({
     mutationFn: async () => {
-      const { error } = await supabase
-        .from("training_plans")
-        .update({
-          title,
-          objective,
-          start_date: startDate,
-          weeks_count: weeksCount,
-          days_per_week: daysPerWeek,
-        })
-        .eq("id", plan.id);
-      if (error) throw error;
+      await updateTrainingPlan(plan.id, {
+        title,
+        objective,
+        start_date: startDate,
+        weeks_count: weeksCount,
+        days_per_week: daysPerWeek,
+      });
       // Auto-replicar Semana 1 a las nuevas semanas si aumentó la duración
       if (weeksCount > 1) {
         await replicateWeek1({
@@ -558,60 +467,16 @@ function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean })
       }
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "plan", plan.user_id] });
-      qc.invalidateQueries({ queryKey: ["training", "days", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.plan(plan.user_id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.planContent(plan.id) });
       toast.success("Guardado");
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const { data: days } = useQuery({
-    queryKey: ["training", "days", plan.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("training_days")
-        .select("*")
-        .eq("plan_id", plan.id)
-        .order("week_number")
-        .order("day_number");
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const { data: exercises } = useQuery({
-    queryKey: ["training", "exercises", plan.id],
-    queryFn: async () => {
-      const dayIds = (days ?? []).map((d) => d.id);
-      if (dayIds.length === 0) return [] as TrainingExercise[];
-      const { data, error } = await supabase
-        .from("training_exercises")
-        .select("*")
-        .in("day_id", dayIds)
-        .order("order_num");
-      if (error) throw error;
-      return data ?? [];
-    },
-    enabled: !!days,
-  });
-
-  const { data: sets } = useQuery({
-    queryKey: ["training", "sets", plan.id],
-    queryFn: async () => {
-      const exIds = (exercises ?? []).map((e) => e.id);
-      if (exIds.length === 0) return [] as TrainingSet[];
-      const { data, error } = await supabase
-        .from("training_sets")
-        .select("*")
-        .in("exercise_id", exIds)
-        .order("set_number");
-      if (error) throw error;
-      return data ?? [];
-    },
-    enabled: !!exercises,
-  });
+  const { data: days } = useTrainingDays(plan.id);
+  const { data: exercises } = useTrainingExercises(plan.id, days);
+  const { data: sets } = useTrainingSets(plan.id, exercises);
 
   const weeks = Array.from({ length: plan.weeks_count }, (_, i) => i + 1);
 
@@ -744,22 +609,10 @@ function WeekPanel({
   const [activeDay, setActiveDay] = useState("1");
 
   const createDay = useMutation({
-    mutationFn: async (dayNumber: number) => {
-      const { data, error } = await supabase
-        .from("training_days")
-        .insert({
-          plan_id: plan.id,
-          week_number: weekNumber,
-          day_number: dayNumber,
-          day_type: "custom",
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (dayNumber: number) =>
+      createTrainingDay({ planId: plan.id, weekNumber, dayNumber }),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "days", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.days(plan.id) });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -828,51 +681,27 @@ function DayPanel({
   const qc = useQueryClient();
 
   const updateDay = useMutation({
-    mutationFn: async (patch: Partial<TrainingDay>) => {
-      const { error } = await supabase.from("training_days").update(patch).eq("id", day.id);
-      if (error) throw error;
-    },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["training", "days", plan.id] }),
+    mutationFn: (patch: Partial<TrainingDay>) => updateTrainingDay(day.id, patch),
+    onSuccess: () => qc.invalidateQueries({ queryKey: trainingKeys.days(plan.id) }),
     onError: (e: Error) => toast.error(e.message),
   });
 
   const addExercise = useMutation({
     mutationFn: async () => {
       const nextOrder = (exercises[exercises.length - 1]?.order_num ?? 0) + 1;
-      const { data, error } = await supabase
-        .from("training_exercises")
-        .insert({
-          day_id: day.id,
-          order_num: nextOrder,
-          exercise_name: "Nuevo ejercicio",
-          programmed_sets: 3,
-        })
-        .select()
-        .single();
-      if (error) throw error;
-      // Create 3 default sets
-      const { error: e2 } = await supabase
-        .from("training_sets")
-        .insert([1, 2, 3].map((n) => ({ exercise_id: data.id, set_number: n })));
-      if (e2) throw e2;
-      return data;
+      await addTrainingExercise(day.id, nextOrder);
     },
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.sets(plan.id) });
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const deleteDay = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("training_days").delete().eq("id", day.id);
-      if (error) throw error;
-    },
+    mutationFn: () => deleteTrainingDay(day.id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "days", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.planContent(plan.id) });
     },
   });
 
@@ -886,95 +715,13 @@ function DayPanel({
   }).length;
 
   const finishSession = useMutation({
-    mutationFn: async () => {
-      if (exercises.length === 0) return;
-      const currentWeek = plan.current_week ?? 1;
-      // Build snapshot of exercises + sets for the day
-      const snapshot = exercises.map((e) => {
-        const exSets = sets
-          .filter((s) => s.exercise_id === e.id)
-          .sort((a, b) => a.set_number - b.set_number)
-          .map((s) => ({
-            set_number: s.set_number,
-            weight: s.weight,
-            reps: s.reps,
-            rir: s.rir,
-          }));
-        const load = exSets.reduce(
-          (acc, s) => acc + (Number(s.weight) || 0) * (Number(s.reps) || 0),
-          0,
-        );
-        return {
-          order_num: e.order_num,
-          muscle_group: e.muscle_group,
-          exercise_name: e.exercise_name,
-          programmed_sets: e.programmed_sets,
-          programmed_reps: e.programmed_reps,
-          sets: exSets,
-          load,
-        };
-      });
-      const total_load = snapshot.reduce((a, e) => a + e.load, 0);
-      // 1) Save history row
-      const { error: hErr } = await supabase.from("training_session_history").insert({
-        user_id: plan.user_id,
-        plan_id: plan.id,
-        day_id: day.id,
-        week_number: currentWeek,
-        day_number: day.day_number,
-        day_type: day.day_type,
-        total_load,
-        exercises: snapshot,
-      });
-      if (hErr) throw hErr;
-      // 2) Clear weight & reps from all sets of this day
-      const setIds = sets
-        .filter((s) => exercises.some((e) => e.id === s.exercise_id))
-        .map((s) => s.id);
-      if (setIds.length > 0) {
-        const { error: sErr } = await supabase
-          .from("training_sets")
-          .update({ weight: null, reps: null })
-          .in("id", setIds);
-        if (sErr) throw sErr;
-      }
-      // 3) Reset completed_at on this day's exercises
-      const { error: exErr } = await supabase
-        .from("training_exercises")
-        .update({ completed_at: null })
-        .in(
-          "id",
-          exercises.map((e) => e.id),
-        );
-      if (exErr) throw exErr;
-      // 4) If all days of the current week (that have exercises) are now saved
-      //    in history for this week, advance current_week.
-      const daysWithEx = allDays.filter((d) => allExercises.some((e) => e.day_id === d.id));
-      const { data: hist } = await supabase
-        .from("training_session_history")
-        .select("day_number")
-        .eq("plan_id", plan.id)
-        .eq("week_number", currentWeek);
-      const doneDayNums = new Set((hist ?? []).map((h) => h.day_number));
-      const allDone = daysWithEx.every((d) => doneDayNums.has(d.day_number));
-      if (allDone) {
-        const nextWeek = currentWeek + 1;
-        const newWeeksCount = Math.max(plan.weeks_count, nextWeek);
-        const { error: pErr } = await supabase
-          .from("training_plans")
-          .update({ current_week: nextWeek, weeks_count: newWeeksCount })
-          .eq("id", plan.id);
-        if (pErr) throw pErr;
-        return { advanced: true, nextWeek };
-      }
-      return { advanced: false };
-    },
+    mutationFn: () => finishTrainingSession({ plan, day, exercises, sets, allDays, allExercises }),
     onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "plan"] });
-      qc.invalidateQueries({ queryKey: ["training", "session-history", plan.id] });
-      if (r && "advanced" in r && r.advanced) {
+      qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.sets(plan.id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.plans() });
+      qc.invalidateQueries({ queryKey: trainingKeys.history(plan.id) });
+      if (r.advanced) {
         toast.success(`Semana completada. Avanzas a la Semana ${r.nextWeek}.`);
       } else {
         toast.success("Sesión guardada en el reporte. Plantilla lista para la próxima.");
@@ -985,30 +732,10 @@ function DayPanel({
 
   // Manual reset of the day (progress bar back to 0 without saving)
   const resetDay = useMutation({
-    mutationFn: async () => {
-      if (exercises.length === 0) return;
-      const setIds = sets
-        .filter((s) => exercises.some((e) => e.id === s.exercise_id))
-        .map((s) => s.id);
-      if (setIds.length > 0) {
-        const { error: sErr } = await supabase
-          .from("training_sets")
-          .update({ weight: null, reps: null })
-          .in("id", setIds);
-        if (sErr) throw sErr;
-      }
-      const { error: exErr } = await supabase
-        .from("training_exercises")
-        .update({ completed_at: null })
-        .in(
-          "id",
-          exercises.map((e) => e.id),
-        );
-      if (exErr) throw exErr;
-    },
+    mutationFn: () => clearDayProgress(exercises, sets),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.sets(plan.id) });
       toast.success("Día reiniciado");
     },
     onError: (e: Error) => toast.error(e.message),
@@ -1298,27 +1025,20 @@ function ExcelExerciseRow({
       local.warmup_sets !== exercise.warmup_sets ||
       (local.rest_seconds ?? null) !== (exercise.rest_seconds ?? null);
     if (!changed) return;
-    supabase
-      .from("training_exercises")
-      .update({
-        order_num: local.order_num,
-        muscle_group: local.muscle_group,
-        exercise_name: local.exercise_name,
-        comment: local.comment,
-        video_url: local.video_url,
-        programmed_sets: local.programmed_sets,
-        programmed_reps: local.programmed_reps,
-        warmup_sets: local.warmup_sets,
-        rest_seconds: local.rest_seconds,
-      })
-      .eq("id", exercise.id)
-      .then(({ error }) => {
-        if (error) {
-          toast.error(error.message);
-          return;
-        }
-        qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      });
+    updateTrainingExercise(exercise.id, {
+      order_num: local.order_num,
+      muscle_group: local.muscle_group,
+      exercise_name: local.exercise_name,
+      comment: local.comment,
+      video_url: local.video_url,
+      programmed_sets: local.programmed_sets,
+      programmed_reps: local.programmed_reps,
+      warmup_sets: local.warmup_sets,
+      rest_seconds: local.rest_seconds,
+    }).then(
+      () => qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) }),
+      (err) => toast.error(errorMessage(err)),
+    );
   }, [
     local.order_num,
     local.muscle_group,
@@ -1333,27 +1053,17 @@ function ExcelExerciseRow({
 
   useDebouncedEffect(() => {
     if ((local.patient_comment ?? "") === (exercise.patient_comment ?? "")) return;
-    supabase
-      .from("training_exercises")
-      .update({ patient_comment: local.patient_comment ?? "" })
-      .eq("id", exercise.id)
-      .then(({ error }) => {
-        if (error) {
-          toast.error(error.message);
-          return;
-        }
-        qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      });
+    updateTrainingExercise(exercise.id, { patient_comment: local.patient_comment ?? "" }).then(
+      () => qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) }),
+      (err) => toast.error(errorMessage(err)),
+    );
   }, [local.patient_comment]);
 
   const deleteEx = useMutation({
-    mutationFn: async () => {
-      const { error } = await supabase.from("training_exercises").delete().eq("id", exercise.id);
-      if (error) throw error;
-    },
+    mutationFn: () => deleteTrainingExercise(exercise.id),
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "exercises", plan.id] });
-      qc.invalidateQueries({ queryKey: ["training", "sets", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.exercises(plan.id) });
+      qc.invalidateQueries({ queryKey: trainingKeys.sets(plan.id) });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -1579,24 +1289,18 @@ function ExcelSetCells({
       reps: reps === "" ? null : Number(reps),
     };
     if (isAdmin) patch.rir = rir === "" ? null : rir;
-    if (set) {
-      const { error } = await supabase.from("training_sets").update(patch).eq("id", set.id);
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
-    } else {
-      const { error } = await supabase.from("training_sets").insert({
-        exercise_id: exerciseId,
-        set_number: setNumber,
-        ...patch,
+    try {
+      await saveTrainingSet({
+        existingId: set?.id ?? null,
+        exerciseId,
+        setNumber,
+        patch,
       });
-      if (error) {
-        toast.error(error.message);
-        return;
-      }
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return;
     }
-    qc.invalidateQueries({ queryKey: ["training", "sets", planId] });
+    qc.invalidateQueries({ queryKey: trainingKeys.sets(planId) });
   };
 
   const programmed = rir.trim() !== "";
@@ -1672,40 +1376,13 @@ function SessionReport({
   weeks: number[];
 }) {
   const qc = useQueryClient();
-  const { data: profile } = useQuery({
-    queryKey: ["training", "profile", plan.user_id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("full_name,email,sport,goal")
-        .eq("id", plan.user_id)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
-  const { data: history } = useQuery({
-    queryKey: ["training", "session-history", plan.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("training_session_history")
-        .select("*")
-        .eq("plan_id", plan.id)
-        .order("week_number", { ascending: true })
-        .order("day_number", { ascending: true })
-        .order("completed_at", { ascending: true });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: profile } = useProfile(plan.user_id);
+  const { data: history } = useSessionHistory(plan.id);
 
   const deleteEntry = useMutation({
-    mutationFn: async (id: string) => {
-      const { error } = await supabase.from("training_session_history").delete().eq("id", id);
-      if (error) throw error;
-    },
+    mutationFn: deleteSessionHistoryEntry,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["training", "session-history", plan.id] });
+      qc.invalidateQueries({ queryKey: trainingKeys.history(plan.id) });
       toast.success("Entrada eliminada");
     },
     onError: (e: Error) => toast.error(e.message),

@@ -1,6 +1,6 @@
 # Roadmap del refactor: sacar FitHub de Lovable
 
-> **Estado (2026-12-08):** fases 0 a 4 completas. **Sigue la fase 5.**
+> **Estado (2026-12-08):** fases 0 a 5 completas. **Sigue la fase 6.**
 > Actualizar esta línea y las casillas de cada fase al cerrarla.
 
 FitHub se generó con Lovable y el proyecto se dio de baja en esa plataforma. Todo
@@ -86,18 +86,30 @@ trabajo para cortar esa dependencia primero y después limpiar el frontend.
 - Nota: la columna `s_supraileac` ya no aparece en los tipos. Su migración la omite a
   propósito y el código no la usaba.
 
-### Fase 5 — Capa de datos
+### Fase 5 — Capa de datos ✅
 
-Hoy cada ruta llama a `supabase.from(...)` directamente (`program` tiene 21 llamadas y
-`photos`, 13) y las query keys son strings sueltos repetidos (`["training", ...]`
-aparece 31 veces).
+Antes cada ruta llamaba a `supabase.from(...)` directamente (`program` tenía 21 llamadas
+y `photos`, 13) y las query keys eran strings sueltos repetidos (`profiles` se pedía con
+9 keys distintas).
 
-- Mover el acceso a datos a `src/features/<dominio>/api.ts` (funciones puras sobre el
-  cliente de Supabase) y `queries.ts` (hooks de TanStack Query).
-- Una fábrica de query keys por dominio para que las invalidaciones no dependan de
-  strings copiados.
-- Manejo de errores uniforme (lanzar `error` de Supabase y mostrar un toast en un
-  solo lugar).
+- [x] Un dominio por carpeta en `src/features/<dominio>/`: `api.ts` (funciones async
+      tipadas sobre el cliente, que lanzan el error de Supabase) y `queries.ts` (fábrica
+      de query keys y hooks `useQuery`). Dominios: `auth`, `profiles`, `notifications`,
+      `nutri`, `surveys`, `documents`, `nutrition-plans`, `measurements`, `photos`,
+      `program`, `training`, `modules`.
+- [x] **Regla:** ninguna ruta ni componente importa `@/integrations/supabase/client` ni
+      escribe una query key a mano. Se comprueba con
+      `grep -rln "integrations/supabase/client" src | grep -v "src/features\|src/integrations"`.
+- [x] `profiles` unificado en `list` y `detail(id)`: editar un paciente en admin refresca
+      también plan, entrenamiento, mediciones y el layout.
+- [x] Storage centralizado en `src/integrations/supabase/storage.ts`: buckets tipados,
+      `uploadFile`, `removeFiles` (best-effort), `createSignedUrl` y los hooks
+      `useSignedUrl`/`useSignedUrls`, que sustituyen los `useEffect` que firmaban URLs.
+- [x] Al borrar, primero la fila y después el archivo: un fallo ya no deja filas que
+      apuntan a archivos inexistentes.
+- [x] `errorMessage()` en `src/lib/errors.ts` para los toasts de error.
+- Los `useMutation` siguen en los componentes (llevan toasts y estado de UI); se mudan
+  con ellos en la fase 6.
 
 ### Fase 6 — Partir las rutas gigantes
 
@@ -114,6 +126,12 @@ Archivos actuales: `training` (~2300 líneas), `program` (~1930), `measurements`
 - Estados de carga, vacío y error homogéneos en todas las pantallas.
 - Validación de formularios con `zod` (ya instalado) donde hoy se valida a mano.
 - Revisar accesibilidad básica (labels, foco en diálogos, contraste).
+- Errores de mutaciones: hoy cada componente muestra su toast; evaluar un `onError`
+  global en el `MutationCache` para los que no lo definen.
+- **Bug conocido:** en `admin` y `admin-surveys` el avatar usa `avatar_url` directo como
+  `src`. Cuando es una ruta del bucket `avatars` (fotos subidas por el paciente) la imagen
+  no carga y solo se ven las iniciales. Hay que firmarla con `useSignedUrl`, como en el
+  dashboard.
 
 ### Fase 8 — Rendimiento
 

@@ -1,13 +1,14 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
 import { ArrowLeft, ClipboardList, Search, CalendarDays, FileText } from "lucide-react";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import type { MonthlySurvey } from "@/features/surveys/api";
+import { useAllCompletedSurveys } from "@/features/surveys/queries";
+import type { Profile } from "@/features/profiles/api";
+import { useProfiles } from "@/features/profiles/queries";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,7 +21,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { SURVEY_SECTIONS, type SurveyAnswers } from "./_authenticated.survey";
+import { SURVEY_SECTIONS } from "./_authenticated.survey";
 
 export const Route = createFileRoute("/_authenticated/admin-surveys")({
   head: () => ({
@@ -32,12 +33,8 @@ export const Route = createFileRoute("/_authenticated/admin-surveys")({
   component: AdminSurveysPage,
 });
 
-type PatientRow = Pick<Tables<"profiles">, "id" | "email" | "full_name" | "avatar_url" | "sport">;
-
-type SurveyRow = Omit<
-  Pick<Tables<"monthly_surveys">, "id" | "user_id" | "answers" | "completed_at" | "created_at">,
-  "answers"
-> & { answers: SurveyAnswers };
+type PatientRow = Profile;
+type SurveyRow = MonthlySurvey;
 
 function AdminSurveysPage() {
   const { isAdmin, loading } = useAuth();
@@ -51,32 +48,8 @@ function AdminSurveysPage() {
     if (!loading && !isAdmin) navigate({ to: "/dashboard", replace: true });
   }, [loading, isAdmin, navigate]);
 
-  const { data: patients } = useQuery({
-    queryKey: ["admin", "surveys", "patients"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id,email,full_name,avatar_url,sport")
-        .order("full_name", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const { data: surveys } = useQuery({
-    queryKey: ["admin", "surveys", "all"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("monthly_surveys")
-        .select("id,user_id,answers,completed_at,created_at")
-        .not("completed_at", "is", null)
-        .order("completed_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as SurveyRow[];
-    },
-  });
+  const { data: patients } = useProfiles({ enabled: isAdmin });
+  const { data: surveys } = useAllCompletedSurveys({ enabled: isAdmin });
 
   const byUser = useMemo(() => {
     const m = new Map<string, SurveyRow[]>();

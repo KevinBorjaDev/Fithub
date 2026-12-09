@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   BookOpen,
@@ -29,8 +29,37 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import {
+  createLinkResource,
+  createMaterialCategory,
+  createSocialCategory,
+  createSocialVideo,
+  deleteMaterialCategory,
+  deleteResource,
+  deleteSocialCategory,
+  deleteSocialVideo,
+  renameMaterialCategory,
+  renameSocialCategory,
+  resourceDownloadUrl,
+  resourceViewUrl,
+  updateResource,
+  updateSocialVideo,
+  uploadResource,
+  type MaterialCategory,
+  type Platform,
+  type Resource,
+  type ResourceCategory,
+  type ResourceType,
+  type SocialCategory,
+  type SocialVideo,
+} from "@/features/program/api";
+import {
+  programKeys,
+  useMaterialCategories,
+  useResources,
+  useSocialCategories,
+  useSocialVideos,
+} from "@/features/program/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -76,19 +105,6 @@ export const Route = createFileRoute("/_authenticated/program")({
   }),
   component: ProgramPage,
 });
-
-type ResourceCategory = "guias" | "materiales_educativos" | "articulos_cientificos";
-type ResourceType = "file" | "image" | "video" | "pdf" | "link";
-type Platform = "tiktok" | "instagram" | "youtube" | "other";
-
-type Resource = Omit<Tables<"program_resources">, "category" | "resource_type"> & {
-  category: ResourceCategory;
-  resource_type: ResourceType;
-};
-
-type SocialCategory = Tables<"social_video_categories">;
-type SocialVideo = Omit<Tables<"social_videos">, "platform"> & { platform: Platform };
-type MaterialCategory = Tables<"material_categories">;
 
 const MAX_MB = 50;
 
@@ -230,20 +246,9 @@ function ResourceSection({
   const [linkForm, setLinkForm] = useState({ title: "", description: "", url: "" });
   const [savingLink, setSavingLink] = useState(false);
 
-  const { data, isLoading } = useQuery({
-    queryKey: ["program-resources", category],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("program_resources")
-        .select("*")
-        .eq("category", category)
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Resource[];
-    },
-  });
+  const { data, isLoading } = useResources(category);
 
-  const refresh = () => qc.invalidateQueries({ queryKey: ["program-resources", category] });
+  const refresh = () => qc.invalidateQueries({ queryKey: programKeys.resources(category) });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -279,30 +284,13 @@ function ResourceSection({
     if (!pendingFile) return;
     setUploading(true);
     try {
-      const safe = pendingFile.name.replace(/[^\w.-]+/g, "_");
-      const path = `${category}/${Date.now()}-${safe}`;
-      const { error: upErr } = await supabase.storage
-        .from("program-resources")
-        .upload(path, pendingFile, { contentType: pendingFile.type, upsert: false });
-      if (upErr) throw upErr;
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error: insErr } = await supabase.from("program_resources").insert({
+      await uploadResource({
         category,
+        file: pendingFile,
         title: meta.title.trim() || pendingFile.name,
         description: meta.description.trim() || null,
-        storage_path: path,
-        original_filename: pendingFile.name,
-        mime_type: pendingFile.type || null,
-        size_bytes: pendingFile.size,
-        resource_type: guessResourceType(pendingFile),
-        uploaded_by: user!.id,
+        resourceType: guessResourceType(pendingFile),
       });
-      if (insErr) {
-        await supabase.storage.from("program-resources").remove([path]);
-        throw insErr;
-      }
       toast.success("Recurso subido");
       setPendingFile(null);
       setMeta({ title: "", description: "" });
@@ -320,22 +308,12 @@ function ResourceSection({
     if (!url || !title) return;
     setSavingLink(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase.from("program_resources").insert({
+      await createLinkResource({
         category,
         title,
         description: linkForm.description.trim() || null,
-        storage_path: null,
-        original_filename: null,
-        mime_type: null,
-        size_bytes: null,
-        resource_type: "link",
-        external_url: url,
-        uploaded_by: user!.id,
+        url,
       });
-      if (error) throw error;
       toast.success("Enlace agregado");
       setLinkForm({ title: "", description: "", url: "" });
       setLinkOpen(false);
@@ -556,11 +534,9 @@ function ResourceCard({
     if (!resource.storage_path) return;
     setLoadingPreview(true);
     try {
-      const { data, error } = await supabase.storage
-        .from("program-resources")
-        .createSignedUrl(resource.storage_path, 3600);
-      if (error || !data?.signedUrl) throw error ?? new Error("Sin URL");
-      setPreviewUrl(data.signedUrl);
+      const url = await resourceViewUrl(resource.storage_path);
+      if (!url) throw new Error("Sin URL");
+      setPreviewUrl(url);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "No se pudo abrir");
     } finally {
@@ -575,25 +551,17 @@ function ResourceCard({
       return;
     }
     if (!resource.storage_path) return;
-    const { data, error } = await supabase.storage
-      .from("program-resources")
-      .createSignedUrl(resource.storage_path, 300, {
-        download: resource.original_filename ?? true,
-      });
-    if (error || !data?.signedUrl) {
+    const url = await resourceDownloadUrl(resource);
+    if (!url) {
       toast.error("No se pudo generar el enlace");
       return;
     }
-    window.open(data.signedUrl, "_blank");
+    window.open(url, "_blank");
   };
 
   const remove = async () => {
     try {
-      if (resource.storage_path) {
-        await supabase.storage.from("program-resources").remove([resource.storage_path]);
-      }
-      const { error } = await supabase.from("program_resources").delete().eq("id", resource.id);
-      if (error) throw error;
+      await deleteResource(resource);
       toast.success("Recurso eliminado");
       onChanged();
     } catch (err) {
@@ -604,11 +572,10 @@ function ResourceCard({
   const saveMeta = async () => {
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("program_resources")
-        .update({ title: meta.title.trim(), description: meta.description.trim() || null })
-        .eq("id", resource.id);
-      if (error) throw error;
+      await updateResource(resource.id, {
+        title: meta.title.trim(),
+        description: meta.description.trim() || null,
+      });
       toast.success("Actualizado");
       setEditing(false);
       onChanged();
@@ -792,33 +759,12 @@ function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }
   const [videoDialogCat, setVideoDialogCat] = useState<SocialCategory | null>(null);
   const [editVideo, setEditVideo] = useState<SocialVideo | null>(null);
 
-  const { data: categories, isLoading } = useQuery({
-    queryKey: ["social-categories"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("social_video_categories")
-        .select("*")
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const { data: videos } = useQuery({
-    queryKey: ["social-videos"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("social_videos")
-        .select("*")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as SocialVideo[];
-    },
-  });
+  const { data: categories, isLoading } = useSocialCategories();
+  const { data: videos } = useSocialVideos();
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["social-categories"] });
-    qc.invalidateQueries({ queryKey: ["social-videos"] });
+    qc.invalidateQueries({ queryKey: programKeys.socialCategories() });
+    qc.invalidateQueries({ queryKey: programKeys.socialVideos() });
   };
 
   const q = search.trim().toLowerCase();
@@ -834,13 +780,7 @@ function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }
     if (!name) return;
     setSavingCat(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase
-        .from("social_video_categories")
-        .insert({ name, created_by: user!.id });
-      if (error) throw error;
+      await createSocialCategory(name);
       toast.success("Categoría creada");
       setNewCategory("");
       refresh();
@@ -853,8 +793,7 @@ function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }
 
   const removeCategory = async (id: string) => {
     try {
-      const { error } = await supabase.from("social_video_categories").delete().eq("id", id);
-      if (error) throw error;
+      await deleteSocialCategory(id);
       toast.success("Categoría eliminada");
       refresh();
     } catch (err) {
@@ -866,11 +805,7 @@ function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }
     const trimmed = name.trim();
     if (!trimmed) return;
     try {
-      const { error } = await supabase
-        .from("social_video_categories")
-        .update({ name: trimmed })
-        .eq("id", id);
-      if (error) throw error;
+      await renameSocialCategory(id, trimmed);
       toast.success("Categoría actualizada");
       refresh();
     } catch (err) {
@@ -1126,11 +1061,7 @@ function EditVideoDialog({
     if (!url || !title) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("social_videos")
-        .update({ title, url, platform: form.platform })
-        .eq("id", video.id);
-      if (error) throw error;
+      await updateSocialVideo(video.id, { title, url, platform: form.platform });
       toast.success("Video actualizado");
       onClose();
       onSaved();
@@ -1238,17 +1169,7 @@ function AddVideoDialog({
     const platform: Platform = form.platform || detectPlatform(url);
     setSaving(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase.from("social_videos").insert({
-        category_id: category.id,
-        title,
-        url,
-        platform,
-        created_by: user!.id,
-      });
-      if (error) throw error;
+      await createSocialVideo({ categoryId: category.id, title, url, platform });
       toast.success("Video agregado");
       reset();
       onClose();
@@ -1359,8 +1280,7 @@ function VideoCard({
 }) {
   const remove = async () => {
     try {
-      const { error } = await supabase.from("social_videos").delete().eq("id", video.id);
-      if (error) throw error;
+      await deleteSocialVideo(video.id);
       toast.success("Video eliminado");
       onChanged();
     } catch (err) {
@@ -1465,34 +1385,12 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
   const [meta, setMeta] = useState({ title: "", description: "" });
   const [uploading, setUploading] = useState(false);
 
-  const { data: categories, isLoading } = useQuery({
-    queryKey: ["material-categories"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("material_categories")
-        .select("*")
-        .order("created_at", { ascending: true });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
-
-  const { data: resources } = useQuery({
-    queryKey: ["program-resources", "materiales_educativos"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("program_resources")
-        .select("*")
-        .eq("category", "materiales_educativos")
-        .order("created_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Resource[];
-    },
-  });
+  const { data: categories, isLoading } = useMaterialCategories();
+  const { data: resources } = useResources("materiales_educativos");
 
   const refresh = () => {
-    qc.invalidateQueries({ queryKey: ["material-categories"] });
-    qc.invalidateQueries({ queryKey: ["program-resources", "materiales_educativos"] });
+    qc.invalidateQueries({ queryKey: programKeys.materialCategories() });
+    qc.invalidateQueries({ queryKey: programKeys.resources("materiales_educativos") });
   };
 
   const q = search.trim().toLowerCase();
@@ -1509,13 +1407,7 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
     if (!name) return;
     setSavingCat(true);
     try {
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error } = await supabase
-        .from("material_categories")
-        .insert({ name, created_by: user!.id });
-      if (error) throw error;
+      await createMaterialCategory(name);
       toast.success("Categoría creada");
       setNewCategory("");
       refresh();
@@ -1530,11 +1422,7 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
     const trimmed = name.trim();
     if (!trimmed) return;
     try {
-      const { error } = await supabase
-        .from("material_categories")
-        .update({ name: trimmed })
-        .eq("id", id);
-      if (error) throw error;
+      await renameMaterialCategory(id, trimmed);
       toast.success("Categoría actualizada");
       refresh();
     } catch (err) {
@@ -1544,8 +1432,7 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
 
   const removeCategory = async (id: string) => {
     try {
-      const { error } = await supabase.from("material_categories").delete().eq("id", id);
-      if (error) throw error;
+      await deleteMaterialCategory(id);
       toast.success("Categoría eliminada");
       refresh();
     } catch (err) {
@@ -1569,31 +1456,14 @@ function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: strin
     if (!pendingFile || !uploadCat) return;
     setUploading(true);
     try {
-      const safe = pendingFile.name.replace(/[^\w.-]+/g, "_");
-      const path = `materiales_educativos/${uploadCat.id}/${Date.now()}-${safe}`;
-      const { error: upErr } = await supabase.storage
-        .from("program-resources")
-        .upload(path, pendingFile, { contentType: pendingFile.type, upsert: false });
-      if (upErr) throw upErr;
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-      const { error: insErr } = await supabase.from("program_resources").insert({
+      await uploadResource({
         category: "materiales_educativos",
-        material_category_id: uploadCat.id,
+        materialCategoryId: uploadCat.id,
+        file: pendingFile,
         title: meta.title.trim() || pendingFile.name,
         description: meta.description.trim() || null,
-        storage_path: path,
-        original_filename: pendingFile.name,
-        mime_type: pendingFile.type || null,
-        size_bytes: pendingFile.size,
-        resource_type: guessResourceType(pendingFile),
-        uploaded_by: user!.id,
+        resourceType: guessResourceType(pendingFile),
       });
-      if (insErr) {
-        await supabase.storage.from("program-resources").remove([path]);
-        throw insErr;
-      }
       toast.success("Recurso subido");
       setPendingFile(null);
       setUploadCat(null);

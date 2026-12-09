@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMemo, useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Ruler,
   ArrowLeft,
@@ -29,8 +29,21 @@ import {
 } from "recharts";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
 import type { Enums, Tables } from "@/integrations/supabase/types";
+import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
+import { useProfile } from "@/features/profiles/queries";
+import {
+  createMeasurement,
+  deleteMeasurement,
+  deleteMeasurementReference,
+  saveMeasurementReference,
+  updateMeasurement,
+} from "@/features/measurements/api";
+import {
+  measurementKeys,
+  useMeasurementReferences,
+  useMeasurements,
+} from "@/features/measurements/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -192,33 +205,9 @@ function MeasurementsPage() {
   const { patient: patientParam } = Route.useSearch();
   const targetUserId = isAdmin && patientParam ? patientParam : (user?.id ?? null);
 
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["measurements", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("anthropometric_measurements")
-        .select("*")
-        .eq("user_id", targetUserId!)
-        .order("measurement_date", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: rows = [], isLoading } = useMeasurements(targetUserId);
 
-  const { data: profile } = useQuery({
-    queryKey: ["profile-min", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("full_name, sport, goal")
-        .eq("id", targetUserId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data as { full_name: string | null; sport: string | null; goal: string | null } | null;
-    },
-  });
+  const { data: profile } = useProfile(targetUserId);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const openRow = useMemo(() => rows.find((r) => r.id === openId) ?? null, [rows, openId]);
@@ -226,16 +215,10 @@ function MeasurementsPage() {
   const createMut = useMutation({
     mutationFn: async () => {
       if (!targetUserId) throw new Error("Sin sesión");
-      const { data, error } = await supabase
-        .from("anthropometric_measurements")
-        .insert({ user_id: targetUserId, measurement_date: todayISO() })
-        .select("*")
-        .single();
-      if (error) throw error;
-      return data;
+      return createMeasurement(targetUserId, todayISO());
     },
     onSuccess: (r) => {
-      qc.setQueryData<Row[]>(["measurements", targetUserId], (old) => [r, ...(old ?? [])]);
+      qc.setQueryData<Row[]>(measurementKeys.list(targetUserId!), (old) => [r, ...(old ?? [])]);
       setOpenId(r.id);
       toast.success("Registro creado");
     },
@@ -244,12 +227,11 @@ function MeasurementsPage() {
 
   const deleteMut = useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from("anthropometric_measurements").delete().eq("id", id);
-      if (error) throw error;
+      await deleteMeasurement(id);
       return id;
     },
     onSuccess: (id) => {
-      qc.setQueryData<Row[]>(["measurements", targetUserId], (old) =>
+      qc.setQueryData<Row[]>(measurementKeys.list(targetUserId!), (old) =>
         (old ?? []).filter((r) => r.id !== id),
       );
       if (openId === id) setOpenId(null);
@@ -419,18 +401,9 @@ function MeasurementEditor({
   const jp = jacksonPollock(draft);
 
   const saveMut = useMutation({
-    mutationFn: async (patch: Partial<Row>) => {
-      const { data, error } = await supabase
-        .from("anthropometric_measurements")
-        .update(patch)
-        .eq("id", row.id)
-        .select("*")
-        .single();
-      if (error) throw error;
-      return data;
-    },
+    mutationFn: (patch: Partial<Row>) => updateMeasurement(row.id, patch),
     onSuccess: (r) => {
-      qc.setQueryData<Row[]>(["measurements", targetUserId], (old) =>
+      qc.setQueryData<Row[]>(measurementKeys.list(targetUserId), (old) =>
         (old ?? []).map((x) => (x.id === r.id ? r : x)),
       );
       toast.success("Guardado");
@@ -658,20 +631,6 @@ type MeasurementRef = Tables<"measurement_references">;
 const REF_ALLOWED_EXT_M = ["jpg", "jpeg", "png", "webp", "gif"];
 const REF_MAX_MB_M = 5;
 
-function useMeasurementReferences() {
-  return useQuery({
-    queryKey: ["measurement-references"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("measurement_references").select("*");
-      if (error) throw error;
-      const map = new Map<string, MeasurementRef>();
-      for (const r of (data ?? []) as MeasurementRef[]) map.set(r.field_key, r);
-      return map;
-    },
-    staleTime: 60_000,
-  });
-}
-
 function FieldRefThumb({
   fieldKey,
   label,
@@ -685,27 +644,10 @@ function FieldRefThumb({
 }) {
   const qc = useQueryClient();
   const ref = refMap?.get(fieldKey) ?? null;
-  const [url, setUrl] = useState<string | undefined>();
+  const { data: signedUrl } = useSignedUrl(BUCKETS.measurementReferences, ref?.storage_path);
+  const url = signedUrl ?? undefined;
   const [uploading, setUploading] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!ref?.storage_path) {
-      setUrl(undefined);
-      return;
-    }
-    supabase.storage
-      .from("measurement-references")
-      .createSignedUrl(ref.storage_path, 3600)
-      .then(({ data }) => {
-        if (!cancelled) setUrl(data?.signedUrl);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ref?.storage_path]);
-
   const onUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = "";
@@ -721,38 +663,9 @@ function FieldRefThumb({
     }
     setUploading(true);
     try {
-      const path = `${fieldKey}/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-      const { error: upErr } = await supabase.storage
-        .from("measurement-references")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (upErr) throw upErr;
-      if (ref) {
-        await supabase.storage.from("measurement-references").remove([ref.storage_path]);
-        const { error: updErr } = await supabase
-          .from("measurement_references")
-          .update({
-            storage_path: path,
-            original_filename: file.name,
-            mime_type: file.type || null,
-            size_bytes: file.size,
-          })
-          .eq("id", ref.id);
-        if (updErr) throw updErr;
-      } else {
-        const { error: insErr } = await supabase.from("measurement_references").insert({
-          field_key: fieldKey,
-          storage_path: path,
-          original_filename: file.name,
-          mime_type: file.type || null,
-          size_bytes: file.size,
-        });
-        if (insErr) {
-          await supabase.storage.from("measurement-references").remove([path]);
-          throw insErr;
-        }
-      }
+      await saveMeasurementReference({ fieldKey, file, current: ref });
       toast.success("Referencia actualizada");
-      qc.invalidateQueries({ queryKey: ["measurement-references"] });
+      qc.invalidateQueries({ queryKey: measurementKeys.references() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir");
     } finally {
@@ -763,11 +676,9 @@ function FieldRefThumb({
   const onRemove = async () => {
     if (!ref) return;
     try {
-      await supabase.storage.from("measurement-references").remove([ref.storage_path]);
-      const { error } = await supabase.from("measurement_references").delete().eq("id", ref.id);
-      if (error) throw error;
+      await deleteMeasurementReference(ref);
       toast.success("Referencia eliminada");
-      qc.invalidateQueries({ queryKey: ["measurement-references"] });
+      qc.invalidateQueries({ queryKey: measurementKeys.references() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al eliminar");
     }

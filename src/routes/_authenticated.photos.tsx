@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Camera,
   Plus,
@@ -19,8 +19,26 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Enums, Tables } from "@/integrations/supabase/types";
+import type { Enums } from "@/integrations/supabase/types";
+import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
+import {
+  createPhotoSession,
+  deletePhotoReference,
+  deletePhotoSession,
+  savePhotoReference,
+  updatePhoto,
+  updatePhotoSessionDate,
+  uploadSessionPhoto,
+  type Photo,
+  type PhotoSession,
+} from "@/features/photos/api";
+import {
+  photoKeys,
+  usePhotoReference,
+  usePhotoSessions,
+  useSessionPhotoCount,
+  useSessionPhotos,
+} from "@/features/photos/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -64,10 +82,6 @@ const ANGLES: {
 
 type Angle = (typeof ANGLES)[number]["key"];
 
-type PhotoSession = Tables<"photo_sessions">;
-
-type Photo = Tables<"photos">;
-
 function formatDate(d: string) {
   const parsed = new Date(d + "T00:00:00");
   if (Number.isNaN(parsed.getTime())) return d;
@@ -92,44 +106,20 @@ function PhotosPage() {
   const targetUserId = isAdmin && patientParam ? patientParam : (user?.id ?? null);
   const viewingOther = isAdmin && !!patientParam && patientParam !== user?.id;
 
-  const { data: sessions, isLoading } = useQuery({
-    queryKey: ["photo-sessions", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("photo_sessions")
-        .select("*")
-        .eq("user_id", targetUserId!)
-        .order("session_date", { ascending: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: sessions, isLoading } = usePhotoSessions(targetUserId);
 
   const createSession = useMutation({
     mutationFn: async () => {
       if (!user) throw new Error("Sin sesión");
       if (viewingOther) throw new Error("Solo el paciente puede crear sus carpetas.");
-      const date = todayInLima();
-      const { data, error } = await supabase
-        .from("photo_sessions")
-        .insert({ user_id: targetUserId!, session_date: date })
-        .select()
-        .single();
-      if (error) {
-        if (error.code === "23505") {
-          throw new Error("Ya existe una carpeta con la fecha de hoy.");
-        }
-        throw error;
-      }
-      return data;
+      return createPhotoSession(targetUserId!, todayInLima());
     },
     onSuccess: (s) => {
-      qc.setQueryData<PhotoSession[]>(["photo-sessions", targetUserId], (old) => [
+      qc.setQueryData<PhotoSession[]>(photoKeys.sessions(targetUserId!), (old) => [
         s,
         ...(old ?? []),
       ]);
-      qc.invalidateQueries({ queryKey: ["photo-sessions", targetUserId] });
+      qc.invalidateQueries({ queryKey: photoKeys.sessions(targetUserId!) });
       setOpenSessionId(s.id);
       toast.success("Carpeta creada");
     },
@@ -137,19 +127,9 @@ function PhotosPage() {
   });
 
   const deleteSession = useMutation({
-    mutationFn: async (sessionId: string) => {
-      const { data: photos } = await supabase
-        .from("photos")
-        .select("storage_path")
-        .eq("session_id", sessionId);
-      if (photos && photos.length > 0) {
-        await supabase.storage.from("patient-photos").remove(photos.map((p) => p.storage_path));
-      }
-      const { error } = await supabase.from("photo_sessions").delete().eq("id", sessionId);
-      if (error) throw error;
-    },
+    mutationFn: deletePhotoSession,
     onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ["photo-sessions", targetUserId] });
+      qc.invalidateQueries({ queryKey: photoKeys.sessions(targetUserId!) });
       setOpenSessionId(null);
       toast.success("Carpeta eliminada");
     },
@@ -264,17 +244,7 @@ function SessionCard({
   onOpen: () => void;
   onDelete: () => void;
 }) {
-  const { data: count } = useQuery({
-    queryKey: ["photo-count", session.id],
-    queryFn: async () => {
-      const { count, error } = await supabase
-        .from("photos")
-        .select("*", { count: "exact", head: true })
-        .eq("session_id", session.id);
-      if (error) throw error;
-      return count ?? 0;
-    },
-  });
+  const { data: count } = useSessionPhotoCount(session.id);
   return (
     <Card className="transition-all hover:border-primary/60 hover:-translate-y-0.5">
       <CardContent className="p-5">
@@ -328,39 +298,10 @@ function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [signedUrl, setSignedUrl] = useState<string | undefined>();
 
-  const { data: ref, isLoading } = useQuery({
-    queryKey: ["photo-reference"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("photo_reference")
-        .select("*")
-        .order("updated_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data ?? null;
-    },
-  });
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!ref?.storage_path) {
-      setSignedUrl(undefined);
-      return;
-    }
-    supabase.storage
-      .from("photo-reference")
-      .createSignedUrl(ref.storage_path, 3600)
-      .then(({ data }) => {
-        if (!cancelled) setSignedUrl(data?.signedUrl);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [ref?.storage_path]);
-
+  const { data: ref, isLoading } = usePhotoReference();
+  const { data: signed } = useSignedUrl(BUCKETS.photoReference, ref?.storage_path);
+  const signedUrl = signed ?? undefined;
   const isImage = (ref?.mime_type ?? "").startsWith("image/");
 
   const onUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -378,37 +319,9 @@ function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
     }
     setUploading(true);
     try {
-      const path = `reference/${Date.now()}-${file.name.replace(/[^\w.-]+/g, "_")}`;
-      const { error: upErr } = await supabase.storage
-        .from("photo-reference")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (upErr) throw upErr;
-      if (ref) {
-        await supabase.storage.from("photo-reference").remove([ref.storage_path]);
-        const { error: updErr } = await supabase
-          .from("photo_reference")
-          .update({
-            storage_path: path,
-            original_filename: file.name,
-            mime_type: file.type || null,
-            size_bytes: file.size,
-          })
-          .eq("id", ref.id);
-        if (updErr) throw updErr;
-      } else {
-        const { error: insErr } = await supabase.from("photo_reference").insert({
-          storage_path: path,
-          original_filename: file.name,
-          mime_type: file.type || null,
-          size_bytes: file.size,
-        });
-        if (insErr) {
-          await supabase.storage.from("photo-reference").remove([path]);
-          throw insErr;
-        }
-      }
+      await savePhotoReference({ file, current: ref ?? null });
       toast.success("Referencia actualizada");
-      qc.invalidateQueries({ queryKey: ["photo-reference"] });
+      qc.invalidateQueries({ queryKey: photoKeys.reference() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir");
     } finally {
@@ -419,11 +332,9 @@ function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
   const onRemove = async () => {
     if (!ref) return;
     try {
-      await supabase.storage.from("photo-reference").remove([ref.storage_path]);
-      const { error } = await supabase.from("photo_reference").delete().eq("id", ref.id);
-      if (error) throw error;
+      await deletePhotoReference(ref);
       toast.success("Referencia eliminada");
-      qc.invalidateQueries({ queryKey: ["photo-reference"] });
+      qc.invalidateQueries({ queryKey: photoKeys.reference() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al eliminar");
     }
@@ -562,22 +473,13 @@ function SessionDetail({
     }
     setSavingDate(true);
     try {
-      const { data, error } = await supabase
-        .from("photo_sessions")
-        .update({ session_date: newDate })
-        .eq("id", session.id)
-        .select()
-        .single();
-      if (error) {
-        if (error.code === "23505") throw new Error("Ya existe otra carpeta con esa fecha.");
-        throw error;
-      }
-      qc.setQueryData<PhotoSession[]>(["photo-sessions", session.user_id], (old) =>
+      const data = await updatePhotoSessionDate(session.id, newDate);
+      qc.setQueryData<PhotoSession[]>(photoKeys.sessions(session.user_id), (old) =>
         (old ?? [])
           .map((s) => (s.id === session.id ? data : s))
           .sort((a, b) => (a.session_date < b.session_date ? 1 : -1)),
       );
-      qc.invalidateQueries({ queryKey: ["photo-sessions", session.user_id] });
+      qc.invalidateQueries({ queryKey: photoKeys.sessions(session.user_id) });
       toast.success("Fecha actualizada");
       setEditingDate(false);
     } catch (err) {
@@ -587,17 +489,7 @@ function SessionDetail({
     }
   };
 
-  const { data: photos } = useQuery({
-    queryKey: ["photos", session.id],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("photos")
-        .select("*")
-        .eq("session_id", session.id);
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: photos } = useSessionPhotos(session.id);
 
   const byAngle = useMemo(() => {
     const m: Partial<Record<Angle, Photo>> = {};
@@ -665,8 +557,7 @@ function SessionDetail({
             isAdmin={isAdmin}
             isOwner={isOwner}
             onChanged={() => {
-              qc.invalidateQueries({ queryKey: ["photos", session.id] });
-              qc.invalidateQueries({ queryKey: ["photo-count", session.id] });
+              qc.invalidateQueries({ queryKey: photoKeys.session(session.id) });
             }}
           />
         ))}
@@ -694,7 +585,8 @@ function AngleSlot({
 }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [imgUrl, setImgUrl] = useState<string | undefined>(undefined);
+  const { data: signedImg } = useSignedUrl(BUCKETS.patientPhotos, photo?.storage_path);
+  const imgUrl = signedImg ?? undefined;
   const [patientComment, setPatientComment] = useState(photo?.patient_comment ?? "");
   const [nutriComment, setNutriComment] = useState(photo?.nutritionist_comment ?? "");
   const [savingPatient, setSavingPatient] = useState(false);
@@ -704,23 +596,6 @@ function AngleSlot({
     setPatientComment(photo?.patient_comment ?? "");
     setNutriComment(photo?.nutritionist_comment ?? "");
   }, [photo?.id, photo?.patient_comment, photo?.nutritionist_comment]);
-
-  useEffect(() => {
-    let cancelled = false;
-    if (!photo?.storage_path) {
-      setImgUrl(undefined);
-      return;
-    }
-    supabase.storage
-      .from("patient-photos")
-      .createSignedUrl(photo.storage_path, 3600)
-      .then(({ data }) => {
-        if (!cancelled) setImgUrl(data?.signedUrl);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [photo?.storage_path]);
 
   const onUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -736,30 +611,7 @@ function AngleSlot({
     }
     setUploading(true);
     try {
-      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
-      const path = `${session.user_id}/${session.id}/${angle}-${Date.now()}.${ext}`;
-      const { error: upErr } = await supabase.storage
-        .from("patient-photos")
-        .upload(path, file, { contentType: file.type, upsert: false });
-      if (upErr) throw upErr;
-
-      if (photo) {
-        // remove previous file
-        await supabase.storage.from("patient-photos").remove([photo.storage_path]);
-        const { error } = await supabase
-          .from("photos")
-          .update({ storage_path: path })
-          .eq("id", photo.id);
-        if (error) throw error;
-      } else {
-        const { error } = await supabase.from("photos").insert({
-          session_id: session.id,
-          user_id: session.user_id,
-          angle,
-          storage_path: path,
-        });
-        if (error) throw error;
-      }
+      await uploadSessionPhoto({ session, angle, file, current: photo });
       toast.success("Foto subida");
       onChanged();
     } catch (err) {
@@ -776,11 +628,7 @@ function AngleSlot({
     }
     setSavingPatient(true);
     try {
-      const { error } = await supabase
-        .from("photos")
-        .update({ patient_comment: patientComment })
-        .eq("id", photo.id);
-      if (error) throw error;
+      await updatePhoto(photo.id, { patient_comment: patientComment });
       toast.success("Comentario del paciente guardado");
       onChanged();
     } catch (err) {
@@ -797,11 +645,7 @@ function AngleSlot({
     }
     setSavingNutri(true);
     try {
-      const { error } = await supabase
-        .from("photos")
-        .update({ nutritionist_comment: nutriComment })
-        .eq("id", photo.id);
-      if (error) throw error;
+      await updatePhoto(photo.id, { nutritionist_comment: nutriComment });
       toast.success("Comentario del nutricionista guardado");
       onChanged();
     } catch (err) {

@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   ArrowLeft,
   ClipboardList,
@@ -16,7 +16,14 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import {
+  completeSurvey,
+  createSurvey,
+  saveSurveyAnswers,
+  type AnswerValue,
+  type SurveyAnswers,
+} from "@/features/surveys/api";
+import { surveyKeys, useLatestSurvey, useSurveyHistory } from "@/features/surveys/queries";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -295,10 +302,8 @@ const SECTIONS: Section[] = [
 ];
 
 export const SURVEY_SECTIONS = SECTIONS;
-export type SurveyAnswers = Answers;
 
-type AnswerValue = { value?: string | number; comment?: string };
-type Answers = Record<string, AnswerValue>;
+type Answers = SurveyAnswers;
 
 function formatDate(iso: string | null | undefined) {
   if (!iso) return "—";
@@ -313,44 +318,8 @@ function SurveyPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: current, isLoading } = useQuery({
-    queryKey: ["monthly-survey", user?.id],
-    queryFn: async () => {
-      if (!user) return null;
-      const { data, error } = await supabase
-        .from("monthly_surveys")
-        .select("*")
-        .eq("user_id", user.id)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data as {
-        id: string;
-        user_id: string;
-        answers: Answers;
-        completed_at: string | null;
-        created_at: string;
-      } | null;
-    },
-    enabled: !!user,
-  });
-
-  const { data: history } = useQuery({
-    queryKey: ["monthly-survey-history", user?.id],
-    queryFn: async () => {
-      if (!user) return [];
-      const { data, error } = await supabase
-        .from("monthly_surveys")
-        .select("id, completed_at, created_at")
-        .eq("user_id", user.id)
-        .not("completed_at", "is", null)
-        .order("completed_at", { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as { id: string; completed_at: string; created_at: string }[];
-    },
-    enabled: !!user,
-  });
+  const { data: current, isLoading } = useLatestSurvey(user?.id);
+  const { data: history } = useSurveyHistory(user?.id);
 
   // Determine active survey: if current is null, or completed_at set >30 days ago -> need new
   const now = Date.now();
@@ -400,20 +369,19 @@ function SurveyPage() {
     if (needsNewSurvey && !creatingRef.current) {
       creatingRef.current = true;
       (async () => {
-        const { data, error } = await supabase
-          .from("monthly_surveys")
-          .insert({ user_id: user.id, answers: {} })
-          .select()
-          .single();
-        creatingRef.current = false;
-        if (error) {
+        let created;
+        try {
+          created = await createSurvey(user.id);
+        } catch {
           toast.error("No se pudo iniciar la encuesta");
           return;
+        } finally {
+          creatingRef.current = false;
         }
-        setSurveyId(data.id);
+        setSurveyId(created.id);
         setAnswers({});
         initializedRef.current = true;
-        queryClient.invalidateQueries({ queryKey: ["monthly-survey", user.id] });
+        queryClient.invalidateQueries({ queryKey: surveyKeys.latest(user.id) });
       })();
       return;
     }
@@ -437,11 +405,9 @@ function SurveyPage() {
     }
     setStatus((s) => ({ ...s, [key]: "saving" }));
     const snapshot = answersRef.current;
-    const { error } = await supabase
-      .from("monthly_surveys")
-      .update({ answers: snapshot })
-      .eq("id", surveyIdRef.current);
-    if (error) {
+    try {
+      await saveSurveyAnswers(surveyIdRef.current, snapshot);
+    } catch {
       setStatus((s) => ({ ...s, [key]: "error" }));
       toast.error("Error al guardar");
       return;
@@ -489,18 +455,15 @@ function SurveyPage() {
       if (debounceRefs.current[k]) clearTimeout(debounceRefs.current[k]);
     });
     for (const k of keys) await flushKey(k);
-    const { error } = await supabase
-      .from("monthly_surveys")
-      .update({ answers: answersRef.current, completed_at: new Date().toISOString() })
-      .eq("id", surveyIdRef.current);
-    if (error) {
+    try {
+      await completeSurvey(surveyIdRef.current!, answersRef.current);
+    } catch {
       toast.error("Error al finalizar la encuesta");
       return;
     }
     toast.success("¡Encuesta enviada! Podrás completar la siguiente en 30 días.");
     initializedRef.current = false;
-    queryClient.invalidateQueries({ queryKey: ["monthly-survey", user?.id] });
-    queryClient.invalidateQueries({ queryKey: ["monthly-survey-history", user?.id] });
+    queryClient.invalidateQueries({ queryKey: surveyKeys.all });
   };
 
   const totalQuestions = useMemo(() => SECTIONS.reduce((n, s) => n + s.questions.length, 0), []);

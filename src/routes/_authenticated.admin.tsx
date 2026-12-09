@@ -1,6 +1,6 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldCheck,
   Search,
@@ -23,8 +23,8 @@ import { format, differenceInCalendarDays, isSameDay, parseISO, addDays } from "
 import { es } from "date-fns/locale";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { updateProfile, type Profile } from "@/features/profiles/api";
+import { profileKeys, useProfiles } from "@/features/profiles/queries";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -41,23 +41,6 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/components/ui/dialog";
-
-type Profile = Pick<
-  Tables<"profiles">,
-  | "id"
-  | "email"
-  | "full_name"
-  | "avatar_url"
-  | "birth_date"
-  | "height_cm"
-  | "weight_kg"
-  | "sport"
-  | "goal"
-  | "program_start_date"
-  | "program_end_date"
-  | "next_consultation_date"
-  | "is_active"
->;
 
 export const Route = createFileRoute("/_authenticated/admin")({
   head: () => ({
@@ -78,20 +61,7 @@ function AdminPage() {
     if (!loading && !isAdmin) navigate({ to: "/dashboard", replace: true });
   }, [loading, isAdmin, navigate]);
 
-  const { data: patients, isLoading } = useQuery({
-    queryKey: ["admin", "patients"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select(
-          "id,email,full_name,avatar_url,birth_date,height_cm,weight_kg,sport,goal,program_start_date,program_end_date,next_consultation_date,is_active",
-        )
-        .order("full_name", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: patients, isLoading } = useProfiles({ enabled: isAdmin });
 
   // Restore floating modules dialog when returning to /admin
   useEffect(() => {
@@ -134,40 +104,33 @@ function AdminPage() {
   }, [patients, search]);
 
   const updateMut = useMutation({
-    mutationFn: async (p: Profile) => {
-      const { error } = await supabase
-        .from("profiles")
-        .update({
-          full_name: p.full_name,
-          birth_date: p.birth_date,
-          height_cm: p.height_cm,
-          weight_kg: p.weight_kg,
-          sport: p.sport,
-          goal: p.goal,
-          program_start_date: p.program_start_date,
-          program_end_date: p.program_end_date,
-          next_consultation_date: p.next_consultation_date,
-          is_active: p.is_active,
-        })
-        .eq("id", p.id);
-      if (error) throw error;
-    },
+    mutationFn: (p: Profile) =>
+      updateProfile(p.id, {
+        full_name: p.full_name,
+        birth_date: p.birth_date,
+        height_cm: p.height_cm,
+        weight_kg: p.weight_kg,
+        sport: p.sport,
+        goal: p.goal,
+        program_start_date: p.program_start_date,
+        program_end_date: p.program_end_date,
+        next_consultation_date: p.next_consultation_date,
+        is_active: p.is_active,
+      }),
     onSuccess: () => {
       toast.success("Paciente actualizado");
-      qc.invalidateQueries({ queryKey: ["admin", "patients"] });
+      qc.invalidateQueries({ queryKey: profileKeys.all });
       setEditing(null);
     },
     onError: (e: Error) => toast.error(e.message),
   });
 
   const toggleActiveMut = useMutation({
-    mutationFn: async ({ id, is_active }: { id: string; is_active: boolean }) => {
-      const { error } = await supabase.from("profiles").update({ is_active }).eq("id", id);
-      if (error) throw error;
-    },
+    mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
+      updateProfile(id, { is_active }),
     onSuccess: (_d, v) => {
       toast.success(v.is_active ? "Paciente activado" : "Paciente desactivado");
-      qc.invalidateQueries({ queryKey: ["admin", "patients"] });
+      qc.invalidateQueries({ queryKey: profileKeys.all });
     },
     onError: (e: Error) => toast.error(e.message),
   });

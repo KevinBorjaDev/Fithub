@@ -16,7 +16,6 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,13 +31,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  NUTRI_BUCKET,
-  useNutriPhotos,
-  useNutriProfile,
-  useSignedUrls,
+  addNutriGalleryPhotos,
+  deleteNutriPhoto,
+  updateNutriPhoto,
+  updateNutriProfile,
+  uploadNutriMainPhoto,
   type NutriItem,
   type NutriProfile,
-} from "@/lib/nutri-profile";
+} from "@/features/nutri/api";
+import { nutriKeys, useNutriPhotos, useNutriProfile } from "@/features/nutri/queries";
+import { BUCKETS, useSignedUrls } from "@/integrations/supabase/storage";
+import { errorMessage } from "@/lib/errors";
 
 export const Route = createFileRoute("/_authenticated/admin-nutri")({
   head: () => ({
@@ -201,7 +204,7 @@ function AdminNutriPage() {
     if (form?.photo_path) list.push(form.photo_path);
     return list;
   }, [photos, form?.photo_path]);
-  const { data: urls } = useSignedUrls(paths);
+  const { data: urls } = useSignedUrls(BUCKETS.nutriProfile, paths);
   const urlMap = urls ?? {};
 
   if (loading) return <div className="min-h-[40vh]" aria-hidden />;
@@ -227,21 +230,10 @@ function AdminNutriPage() {
   const uploadMain = async (file: File) => {
     setUploadingMain(true);
     try {
-      const ext = (file.name.split(".").pop() ?? "jpg").toLowerCase();
-      const path = `main/${Date.now()}.${ext}`;
-      const { error } = await supabase.storage
-        .from(NUTRI_BUCKET)
-        .upload(path, file, { upsert: true, contentType: file.type || undefined });
-      if (error) throw error;
-      // Guardar de inmediato en la base para que la foto se vea sin depender de "Guardar cambios".
-      const { error: dbError } = await supabase
-        .from("nutri_profile")
-        .update({ photo_path: path, updated_by: user?.id ?? null })
-        .eq("id", "main");
-      if (dbError) throw dbError;
+      // Se guarda de inmediato en la base para que la foto se vea sin depender de "Guardar cambios".
+      const path = await uploadNutriMainPhoto(file, user?.id ?? null);
       set("photo_path", path);
-      qc.invalidateQueries({ queryKey: ["nutri-profile"] });
-      qc.invalidateQueries({ queryKey: ["nutri-signed"] });
+      qc.invalidateQueries({ queryKey: nutriKeys.profile() });
       toast.success("Fotografía actualizada");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir la foto");
@@ -254,24 +246,14 @@ function AdminNutriPage() {
   const uploadGallery = async (files: FileList) => {
     setUploadingGallery(true);
     try {
-      const base = (photos ?? []).length;
-      let i = 0;
-      for (const file of Array.from(files)) {
-        const ext = file.name.split(".").pop() ?? "jpg";
-        const path = `gallery/${Date.now()}-${i}.${ext}`;
-        const { error: upErr } = await supabase.storage.from(NUTRI_BUCKET).upload(path, file);
-        if (upErr) throw upErr;
-        const { error } = await supabase.from("nutri_photos").insert({
-          storage_path: path,
-          section: gallerySection,
-          sort_order: base + i,
-          created_by: user?.id ?? null,
-        });
-        if (error) throw error;
-        i += 1;
-      }
+      await addNutriGalleryPhotos({
+        files: Array.from(files),
+        section: gallerySection,
+        startOrder: (photos ?? []).length,
+        userId: user?.id ?? null,
+      });
       toast.success("Fotografías agregadas");
-      qc.invalidateQueries({ queryKey: ["nutri-photos"] });
+      qc.invalidateQueries({ queryKey: nutriKeys.photos() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir fotografías");
     } finally {
@@ -284,23 +266,24 @@ function AdminNutriPage() {
     id: string,
     patch: { caption?: string | null; section?: string; sort_order?: number },
   ) => {
-    const { error } = await supabase.from("nutri_photos").update(patch).eq("id", id);
-    if (error) {
-      toast.error(error.message);
+    try {
+      await updateNutriPhoto(id, patch);
+    } catch (err) {
+      toast.error(errorMessage(err));
       return;
     }
-    qc.invalidateQueries({ queryKey: ["nutri-photos"] });
+    qc.invalidateQueries({ queryKey: nutriKeys.photos() });
   };
 
   const deletePhoto = async (id: string, path: string) => {
-    const { error } = await supabase.from("nutri_photos").delete().eq("id", id);
-    if (error) {
-      toast.error(error.message);
+    try {
+      await deleteNutriPhoto(id, path);
+    } catch (err) {
+      toast.error(errorMessage(err));
       return;
     }
-    await supabase.storage.from(NUTRI_BUCKET).remove([path]);
     toast.success("Fotografía eliminada");
-    qc.invalidateQueries({ queryKey: ["nutri-photos"] });
+    qc.invalidateQueries({ queryKey: nutriKeys.photos() });
   };
 
   const movePhoto = async (index: number, dir: -1 | 1) => {
@@ -324,37 +307,33 @@ function AdminNutriPage() {
     if (!form) return;
     setSaving(true);
     try {
-      const { error } = await supabase
-        .from("nutri_profile")
-        .update({
-          photo_path: form.photo_path,
-          name: form.name,
-          role_title: form.role_title,
-          panel_title: form.panel_title,
-          cta_label: form.cta_label,
-          who_title: form.who_title,
-          who_body: form.who_body,
-          why_title: form.why_title,
-          why_body: form.why_body,
-          academic_title: form.academic_title,
-          academic_items: form.academic_items.filter((i) => i.title.trim()),
-          professional_title: form.professional_title,
-          professional_items: form.professional_items.filter((i) => i.title.trim()),
-          athletes_title: form.athletes_title,
-          athletes_items: form.athletes_items.filter((i) => i.title.trim()),
-          personal_title: form.personal_title,
-          personal_body: form.personal_body,
-          personal_items: form.personal_items.filter((i) => i.trim()),
-          message_title: form.message_title,
-          message_body: form.message_body,
-          section_order: form.section_order.length ? form.section_order : SECTIONS.map((s) => s.id),
-          is_visible: form.is_visible,
-          updated_by: user?.id ?? null,
-        })
-        .eq("id", "main");
-      if (error) throw error;
+      await updateNutriProfile({
+        photo_path: form.photo_path,
+        name: form.name,
+        role_title: form.role_title,
+        panel_title: form.panel_title,
+        cta_label: form.cta_label,
+        who_title: form.who_title,
+        who_body: form.who_body,
+        why_title: form.why_title,
+        why_body: form.why_body,
+        academic_title: form.academic_title,
+        academic_items: form.academic_items.filter((i) => i.title.trim()),
+        professional_title: form.professional_title,
+        professional_items: form.professional_items.filter((i) => i.title.trim()),
+        athletes_title: form.athletes_title,
+        athletes_items: form.athletes_items.filter((i) => i.title.trim()),
+        personal_title: form.personal_title,
+        personal_body: form.personal_body,
+        personal_items: form.personal_items.filter((i) => i.trim()),
+        message_title: form.message_title,
+        message_body: form.message_body,
+        section_order: form.section_order.length ? form.section_order : SECTIONS.map((s) => s.id),
+        is_visible: form.is_visible,
+        updated_by: user?.id ?? null,
+      });
       toast.success("Cambios guardados. Los pacientes ya ven la nueva versión.");
-      qc.invalidateQueries({ queryKey: ["nutri-profile"] });
+      qc.invalidateQueries({ queryKey: nutriKeys.profile() });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al guardar");
     } finally {

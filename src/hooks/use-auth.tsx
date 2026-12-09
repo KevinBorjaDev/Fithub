@@ -1,8 +1,12 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
-
-type AppRole = "admin" | "patient";
+import {
+  fetchUserRoles,
+  getSession,
+  onSessionChange,
+  signOut as authSignOut,
+  type AppRole,
+} from "@/features/auth/api";
 
 interface AuthContextValue {
   session: Session | null;
@@ -23,14 +27,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [rolesUserId, setRolesUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const unsubscribe = onSessionChange(setSession);
+    getSession().then((s) => {
       setSession(s);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
       setSessionLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
+    return unsubscribe;
   }, []);
 
   const sessionUserId = session?.user?.id ?? null;
@@ -44,28 +46,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     const userId = sessionUserId;
     setRolesLoading(true);
-    supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .then(({ data, error }) => {
-        if (error) {
-          setRoles([]);
-          setRolesUserId(null);
-          setRolesLoading(false);
-          return;
-        }
-        setRoles((data ?? []).map((r) => r.role as AppRole));
+    fetchUserRoles(userId).then(
+      (userRoles) => {
+        setRoles(userRoles);
         setRolesUserId(userId);
         setRolesLoading(false);
-      });
+      },
+      () => {
+        setRoles([]);
+        setRolesUserId(null);
+        setRolesLoading(false);
+      },
+    );
   }, [sessionUserId]);
 
   const rolesReadyForSession = !session?.user || rolesUserId === session.user.id;
 
-  const signOut = async () => {
-    await supabase.auth.signOut();
-  };
+  const signOut = () => authSignOut();
 
   return (
     <AuthContext.Provider

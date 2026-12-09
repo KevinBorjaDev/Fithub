@@ -1,10 +1,19 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { CheckCheck, Trash2 } from "lucide-react";
 
-import { supabase } from "@/integrations/supabase/client";
-import type { Tables } from "@/integrations/supabase/types";
+import { toast } from "sonner";
+
+import {
+  deleteAllNotifications,
+  markAllNotificationsRead,
+  markNotificationRead,
+  subscribeToNotifications,
+  type AppNotification,
+} from "@/features/notifications/api";
+import { notificationKeys, useNotifications } from "@/features/notifications/queries";
+import { errorMessage } from "@/lib/errors";
 import { useAuth } from "@/hooks/use-auth";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,8 +26,6 @@ import {
 } from "@/components/ui/sheet";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
-
-export type AppNotification = Tables<"notifications">;
 
 function AppleDumbbellIcon({ className }: { className?: string }) {
   // Custom mark: apple silhouette with an integrated dumbbell across the middle.
@@ -91,83 +98,71 @@ export function NotificationsBell() {
     }
   }, []);
 
-  const { data: items = [] } = useQuery({
-    queryKey: ["notifications", user?.id],
-    enabled: !!user?.id,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("notifications")
-        .select("*")
-        .order("created_at", { ascending: false })
-        .limit(30);
-      if (error) throw error;
-      return data ?? [];
-    },
-    refetchOnWindowFocus: true,
-  });
+  const { data: items = [] } = useNotifications(user?.id);
 
-  // Realtime subscription
+  // Tiempo real: refresca la lista y muestra una notificación del sistema al llegar una nueva.
   useEffect(() => {
     if (!user?.id) return;
-    const channel = supabase
-      .channel(`notif-${user.id}`)
-      .on<AppNotification>(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "notifications", filter: `user_id=eq.${user.id}` },
-        (payload) => {
-          qc.invalidateQueries({ queryKey: ["notifications", user.id] });
-          if (
-            payload.eventType === "INSERT" &&
-            typeof window !== "undefined" &&
-            "Notification" in window &&
-            Notification.permission === "granted"
-          ) {
-            const n = payload.new;
-            try {
-              const notif = new Notification(n.title, {
-                body: n.body ?? undefined,
-                icon: "/icon-192.png",
-                badge: "/icon-192.png",
-                tag: n.id,
-              });
-              notif.onclick = () => {
-                window.focus();
-                if (n.link) window.location.assign(n.link);
-                notif.close();
-              };
-            } catch {
-              /* noop */
-            }
-          }
-        },
-      )
-      .subscribe();
-    return () => {
-      supabase.removeChannel(channel);
-    };
+    const userId = user.id;
+    return subscribeToNotifications(userId, ({ type, notification: n }) => {
+      qc.invalidateQueries({ queryKey: notificationKeys.list(userId) });
+      if (
+        type === "INSERT" &&
+        n &&
+        typeof window !== "undefined" &&
+        "Notification" in window &&
+        Notification.permission === "granted"
+      ) {
+        try {
+          const notif = new Notification(n.title, {
+            body: n.body ?? undefined,
+            icon: "/icon-192.png",
+            badge: "/icon-192.png",
+            tag: n.id,
+          });
+          notif.onclick = () => {
+            window.focus();
+            if (n.link) window.location.assign(n.link);
+            notif.close();
+          };
+        } catch {
+          /* noop */
+        }
+      }
+    });
   }, [user?.id, qc]);
 
   const unread = useMemo(() => items.filter((n) => !n.read_at).length, [items]);
 
+  const refresh = () => qc.invalidateQueries({ queryKey: notificationKeys.all });
+
   async function markAllRead() {
     if (!user?.id || unread === 0) return;
-    await supabase
-      .from("notifications")
-      .update({ read_at: new Date().toISOString() })
-      .is("read_at", null)
-      .eq("user_id", user.id);
-    qc.invalidateQueries({ queryKey: ["notifications", user.id] });
+    try {
+      await markAllNotificationsRead(user.id);
+    } catch (err) {
+      toast.error(errorMessage(err, "No se pudieron marcar como leídas"));
+    }
+    refresh();
   }
 
   async function markRead(id: string) {
-    await supabase.from("notifications").update({ read_at: new Date().toISOString() }).eq("id", id);
-    qc.invalidateQueries({ queryKey: ["notifications", user?.id] });
+    try {
+      await markNotificationRead(id);
+    } catch {
+      // No bloquea: abrir la notificación es más importante que marcarla.
+    }
+    refresh();
   }
 
   async function removeAll() {
     if (!user?.id) return;
-    await supabase.from("notifications").delete().eq("user_id", user.id);
-    qc.invalidateQueries({ queryKey: ["notifications", user.id] });
+    try {
+      await deleteAllNotifications(user.id);
+    } catch (err) {
+      toast.error(errorMessage(err, "No se pudieron borrar las notificaciones"));
+    }
+    refresh();
   }
 
   async function handleClick(n: AppNotification) {

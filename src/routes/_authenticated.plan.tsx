@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   Salad,
   ArrowLeft,
@@ -15,7 +15,10 @@ import {
 import { toast } from "sonner";
 
 import { useAuth } from "@/hooks/use-auth";
-import { supabase } from "@/integrations/supabase/client";
+import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
+import { useProfile, useProfiles } from "@/features/profiles/queries";
+import { deletePlan, uploadPlan } from "@/features/nutrition-plans/api";
+import { nutritionPlanKeys, useCurrentPlan } from "@/features/nutrition-plans/queries";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -72,18 +75,7 @@ function PlanPage() {
   const targetUserId = isAdmin ? selectedPatientId : (user?.id ?? null);
 
   // Admin: list of patients
-  const { data: patients } = useQuery({
-    queryKey: ["plan", "patients"],
-    enabled: isAdmin,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, email, program_start_date, program_end_date")
-        .order("full_name", { ascending: true, nullsFirst: false });
-      if (error) throw error;
-      return data ?? [];
-    },
-  });
+  const { data: patients } = useProfiles({ enabled: isAdmin });
 
   // Auto-select own profile for patients; for admins keep manual selection
   useEffect(() => {
@@ -91,49 +83,13 @@ function PlanPage() {
   }, [isAdmin, user?.id]);
 
   // Target profile (dates)
-  const { data: profile } = useQuery({
-    queryKey: ["plan", "profile", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("profiles")
-        .select("id, full_name, email, program_start_date, program_end_date")
-        .eq("id", targetUserId!)
-        .maybeSingle();
-      if (error) throw error;
-      return data;
-    },
-  });
+  const { data: profile } = useProfile(targetUserId);
 
   // Current plan (latest)
-  const { data: plan, isLoading: planLoading } = useQuery({
-    queryKey: ["plan", "current", targetUserId],
-    enabled: !!targetUserId,
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("nutrition_plans")
-        .select("*")
-        .eq("user_id", targetUserId!)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (error) throw error;
-      return data ?? null;
-    },
-  });
+  const { data: plan, isLoading: planLoading } = useCurrentPlan(targetUserId);
 
   // Signed URL for the PDF (for embed + download)
-  const { data: signedUrl } = useQuery({
-    queryKey: ["plan", "signed", plan?.storage_path],
-    enabled: !!plan?.storage_path,
-    queryFn: async () => {
-      const { data, error } = await supabase.storage
-        .from("nutrition-plans")
-        .createSignedUrl(plan!.storage_path, 60 * 60);
-      if (error) throw error;
-      return data?.signedUrl ?? null;
-    },
-  });
+  const { data: signedUrl } = useSignedUrl(BUCKETS.nutritionPlans, plan?.storage_path);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -141,14 +97,11 @@ function PlanPage() {
 
   const deleteMut = useMutation({
     mutationFn: async () => {
-      if (!plan) return;
-      await supabase.storage.from("nutrition-plans").remove([plan.storage_path]);
-      const { error } = await supabase.from("nutrition_plans").delete().eq("id", plan.id);
-      if (error) throw error;
+      if (plan) await deletePlan(plan);
     },
     onSuccess: () => {
       toast.success("Plan eliminado");
-      qc.invalidateQueries({ queryKey: ["plan", "current", targetUserId] });
+      qc.invalidateQueries({ queryKey: nutritionPlanKeys.all });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -167,39 +120,9 @@ function PlanPage() {
     }
     setUploading(true);
     try {
-      // Remove previous file if any (keeps storage clean)
-      if (plan?.storage_path) {
-        await supabase.storage.from("nutrition-plans").remove([plan.storage_path]);
-      }
-      const path = `${targetUserId}/plan-${Date.now()}.pdf`;
-      const { error: upErr } = await supabase.storage
-        .from("nutrition-plans")
-        .upload(path, file, { upsert: true, contentType: "application/pdf" });
-      if (upErr) throw upErr;
-
-      if (plan) {
-        const { error: updErr } = await supabase
-          .from("nutrition_plans")
-          .update({
-            storage_path: path,
-            original_filename: file.name,
-            size_bytes: file.size,
-            uploaded_by: user.id,
-          })
-          .eq("id", plan.id);
-        if (updErr) throw updErr;
-      } else {
-        const { error: insErr } = await supabase.from("nutrition_plans").insert({
-          user_id: targetUserId,
-          storage_path: path,
-          original_filename: file.name,
-          size_bytes: file.size,
-          uploaded_by: user.id,
-        });
-        if (insErr) throw insErr;
-      }
+      await uploadPlan({ userId: targetUserId, file, uploadedBy: user.id, current: plan ?? null });
       toast.success("Plan nutricional subido");
-      qc.invalidateQueries({ queryKey: ["plan", "current", targetUserId] });
+      qc.invalidateQueries({ queryKey: nutritionPlanKeys.all });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Error al subir");
     } finally {
