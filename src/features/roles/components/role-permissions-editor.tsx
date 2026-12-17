@@ -18,9 +18,16 @@ function permissionOf(feature: Feature, action: Action) {
  * Matriz funcionalidad × acción de un rol personalizado. "Editar" y "Eliminar" incluyen
  * "Ver" (así lo resuelve la BD), por eso con cualquiera de las dos la casilla Ver queda
  * marcada y bloqueada.
- * El padre la monta con una `key` que cambia al guardar, para reiniciar el estado local.
  */
-export function RolePermissionsEditor({ role, features }: { role: Role; features: Feature[] }) {
+export function RolePermissionsEditor({
+  role,
+  features,
+  onClose,
+}: {
+  role: Role;
+  features: Feature[];
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(role.permissions));
 
@@ -50,6 +57,7 @@ export function RolePermissionsEditor({ role, features }: { role: Role; features
     onSuccess: () => {
       toast.success(`Permisos de «${role.name}» guardados`);
       qc.invalidateQueries({ queryKey: roleKeys.list() });
+      onClose();
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
@@ -120,14 +128,17 @@ export function RolePermissionsEditor({ role, features }: { role: Role; features
         </p>
       )}
 
-      <div className="flex justify-end">
+      <div className="flex justify-end gap-2">
+        <Button size="sm" variant="ghost" onClick={onClose} disabled={save.isPending}>
+          Cancelar
+        </Button>
         <Button size="sm" onClick={() => save.mutate()} disabled={!dirty || save.isPending}>
           {save.isPending ? (
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
             <Save className="h-4 w-4" aria-hidden />
           )}
-          Guardar permisos
+          Guardar accesos
         </Button>
       </div>
     </div>

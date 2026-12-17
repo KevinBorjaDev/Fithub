@@ -217,11 +217,21 @@ Supabase; los tipos generados coinciden con los del código. Falta probarlo en e
 - [x] Pestaña Funcionalidades en `/admin-users` (2026-12-17): el admin crea, edita y borra las
       suyas, y les da acceso en cada rol.
 - [x] Crear usuarios del equipo desde `/admin-users` (2026-12-17) con la Edge Function
-      `create-user`. Los pacientes siguen registrándose solos.
+      `create-user`: el admin recibe una contraseña provisional y la persona la cambia al entrar.
+      Se descartó la invitación por correo porque exige configurar un SMTP.
+- [x] Editar nombre y correo de los usuarios del equipo, con la misma función.
 - [ ] Desplegar la función: `npx supabase functions deploy create-user --use-api`. El script de
       alta de instancias también debe hacerlo.
+- [ ] Antes de producción: SMTP propio. Sin él no funciona «olvidé mi contraseña».
 - [ ] Aplicar `20261217040000_custom_features.sql` (`npx supabase db push --remote`) y probar
       usuarios, roles y funcionalidades en el navegador.
+- [x] Estados de usuario (2026-12-17): la tabla `user_statuses` reemplaza a `is_active`. El equipo
+      sin acceso pierde sus permisos también en la BD. De paso se arreglan los recordatorios
+      diarios, que fallaban desde la migración de roles (usaban el tipo `app_role`, ya borrado).
+- [x] `20261217050000_user_statuses.sql` aplicada; desactivar y reactivar, probado en el navegador.
+- [ ] Comprobar que llegan los recordatorios diarios (7:00 y 16:00).
+- [ ] Bloquear también en la BD a los pacientes inactivos (hoy solo en la pantalla): afecta a las
+      políticas de dueño de todas las tablas con datos de pacientes.
 
 **Marca configurable**
 

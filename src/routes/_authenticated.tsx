@@ -5,7 +5,8 @@ import { LogOut, LayoutDashboard, ShieldCheck, ShieldAlert } from "lucide-react"
 import { useAuth } from "@/hooks/use-auth";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
-import { useProfile } from "@/features/profiles/queries";
+import { useProfile, useUserStatuses } from "@/features/profiles/queries";
+import { ACTIVE_STATUS, PENDING_STATUS } from "@/features/profiles/status";
 import { NotificationsBell } from "@/components/notifications-bell";
 
 export const Route = createFileRoute("/_authenticated")({
@@ -13,21 +14,29 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-  const { session, loading, signOut, isAdmin, can } = useAuth();
+  const { session, loading, signOut, can } = useAuth();
   const navigate = useNavigate();
 
+  const { data: profile } = useProfile(session?.user?.id);
+  const { data: statuses } = useUserStatuses();
+  const isPending = profile?.status === PENDING_STATUS;
+
   useEffect(() => {
-    if (!loading && !session) navigate({ to: "/auth", replace: true });
-  }, [loading, session, navigate]);
+    if (loading) return;
+    if (!session) navigate({ to: "/auth", replace: true });
+    // Entró con la contraseña provisional: antes de usar la app tiene que elegir la suya.
+    else if (isPending) navigate({ to: "/activate-account", replace: true });
+  }, [loading, session, isPending, navigate]);
 
-  const { data: profile, isLoading: profileLoading } = useProfile(session?.user?.id);
-
-  if (loading || !session) {
+  if (loading || !session || isPending) {
     return <div className="min-h-screen bg-background" aria-hidden />;
   }
 
-  const isBlocked = !isAdmin && !profileLoading && profile && profile.is_active === false;
-  if (isBlocked) {
+  const allowsAccess =
+    !profile ||
+    (statuses?.find((s) => s.key === profile.status)?.allows_access ??
+      profile.status === ACTIVE_STATUS);
+  if (!allowsAccess) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-background p-6">
         <div

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, UserPlus } from "lucide-react";
+import { KeyRound, Pencil, Search, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -22,13 +22,24 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
-import { ADMIN_ROLE } from "@/features/auth/permissions";
-import { updateProfile, type Profile } from "@/features/profiles/api";
+import { ADMIN_ROLE, PATIENT_ROLE } from "@/features/auth/permissions";
+import type { Profile } from "@/features/profiles/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
-import { profileKeys } from "@/features/profiles/queries";
-import { assignRole, type Role, type RoleAssignment } from "@/features/roles/api";
+import { UserStatusSelect } from "@/features/profiles/components/user-status";
+import { useChangeUserStatus } from "@/features/profiles/use-change-user-status";
+import { PENDING_STATUS } from "@/features/profiles/status";
+import {
+  assignRole,
+  resetProvisionalPassword,
+  type Role,
+  type RoleAssignment,
+} from "@/features/roles/api";
+import {
+  CredentialsDialog,
+  type Credentials,
+} from "@/features/roles/components/credentials-dialog";
 import { CreateUserDialog } from "@/features/roles/components/create-user-dialog";
+import { EditUserDialog } from "@/features/roles/components/edit-user-dialog";
 import { roleKeys } from "@/features/roles/queries";
 import { errorMessage } from "@/lib/errors";
 
@@ -36,7 +47,7 @@ const ALL_ROLES = "__all__";
 
 const displayName = (p: Profile) => p.full_name ?? p.email ?? "Usuario";
 
-/** Todos los usuarios registrados, con su rol y su acceso a la app. */
+/** Usuarios del equipo, con su rol y su estado. Los pacientes tienen su propia lista en el panel. */
 export function UsersSection({
   roles,
   assignments,
@@ -48,10 +59,11 @@ export function UsersSection({
   profiles: Profile[];
   currentUserId: string | null;
 }) {
-  const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(ALL_ROLES);
   const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<Profile | null>(null);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [change, setChange] = useState<{ profile: Profile; role: Role } | null>(null);
 
   const roleByUser = useMemo(
@@ -59,10 +71,14 @@ export function UsersSection({
     [assignments],
   );
 
+  // Nadie del equipo pasa a paciente desde aquí: desaparecería de la lista.
+  const teamRoles = roles.filter((r) => r.key !== PATIENT_ROLE);
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return profiles.filter(
       (p) =>
+        roleByUser.get(p.id) !== PATIENT_ROLE &&
         (roleFilter === ALL_ROLES || roleByUser.get(p.id) === roleFilter) &&
         (!q ||
           (p.full_name ?? "").toLowerCase().includes(q) ||
@@ -70,13 +86,10 @@ export function UsersSection({
     );
   }, [profiles, roleByUser, roleFilter, search]);
 
-  const toggleActive = useMutation({
-    mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
-      updateProfile(id, { is_active }),
-    onSuccess: (_data, { is_active }) => {
-      toast.success(is_active ? "Usuario activado" : "Usuario desactivado");
-      qc.invalidateQueries({ queryKey: profileKeys.all });
-    },
+  const changeStatus = useChangeUserStatus();
+  const resetPassword = useMutation({
+    mutationFn: (p: Profile) => resetProvisionalPassword(p.id),
+    onSuccess: (password, p) => setCredentials({ email: p.email ?? "", password }),
     onError: (err) => toast.error(errorMessage(err)),
   });
 
@@ -105,7 +118,7 @@ export function UsersSection({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_ROLES}>Todos los roles</SelectItem>
-                {roles.map((r) => (
+                {teamRoles.map((r) => (
                   <SelectItem key={r.key} value={r.key}>
                     {r.name}
                   </SelectItem>
@@ -150,30 +163,63 @@ export function UsersSection({
                       <SelectValue placeholder="Sin rol" />
                     </SelectTrigger>
                     <SelectContent>
-                      {roles.map((r) => (
+                      {teamRoles.map((r) => (
                         <SelectItem key={r.key} value={r.key}>
                           {r.name}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    Acceso
-                    {/* Un admin siempre entra: desactivarlo no tendría efecto. */}
-                    <Switch
-                      aria-label={`Acceso de ${displayName(p)}`}
-                      checked={role === ADMIN_ROLE || p.is_active}
-                      disabled={role === ADMIN_ROLE || toggleActive.isPending}
-                      onCheckedChange={(is_active) => toggleActive.mutate({ id: p.id, is_active })}
-                    />
-                  </label>
+                  {/* La BD impide dejar sin acceso a un admin: antes hay que cambiarle el rol. */}
+                  <UserStatusSelect
+                    label={`Estado de ${displayName(p)}`}
+                    value={p.status}
+                    onChange={(status) => changeStatus.mutate({ id: p.id, status })}
+                    disabled={role === ADMIN_ROLE || changeStatus.isPending}
+                    className="w-36"
+                  />
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={`Editar los datos de ${displayName(p)}`}
+                    onClick={() => setEditing(p)}
+                    disabled={isSelf}
+                  >
+                    <Pencil className="h-4 w-4" aria-hidden />
+                    Editar
+                  </Button>
+                  {p.status === PENDING_STATUS && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Generar otra contraseña provisional para ${displayName(p)}`}
+                      onClick={() => resetPassword.mutate(p)}
+                      disabled={resetPassword.isPending}
+                    >
+                      <KeyRound className="h-4 w-4" aria-hidden />
+                      Nueva contraseña
+                    </Button>
+                  )}
                 </li>
               );
             })}
           </ul>
         )}
       </CardContent>
-      {creating && <CreateUserDialog roles={roles} onClose={() => setCreating(false)} />}
+      {creating && (
+        <CreateUserDialog
+          roles={roles}
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCreating(false);
+            setCredentials(created);
+          }}
+        />
+      )}
+      {editing && <EditUserDialog profile={editing} onClose={() => setEditing(null)} />}
+      {credentials && (
+        <CredentialsDialog credentials={credentials} onClose={() => setCredentials(null)} />
+      )}
       {change && (
         <ChangeRoleDialog
           profile={change.profile}

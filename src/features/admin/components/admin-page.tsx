@@ -1,15 +1,14 @@
 import { LoadingState, QueryErrorState } from "@/components/query-states";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { ConsultationCalendar } from "@/features/admin/components/consultation-calendar";
 import { EditPatientDialog } from "@/features/admin/components/edit-patient-dialog";
 import { PatientModulesDialog } from "@/features/admin/components/patient-modules-dialog";
 import { updateProfile, type Profile } from "@/features/profiles/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
+import { UserStatusBadge, UserStatusSelect } from "@/features/profiles/components/user-status";
+import { useChangeUserStatus } from "@/features/profiles/use-change-user-status";
 import { profileKeys, useProfiles } from "@/features/profiles/queries";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -87,7 +86,7 @@ export function AdminPage() {
         program_start_date: p.program_start_date,
         program_end_date: p.program_end_date,
         next_consultation_date: p.next_consultation_date,
-        is_active: p.is_active,
+        status: p.status,
       }),
     onSuccess: () => {
       toast.success("Paciente actualizado");
@@ -97,15 +96,7 @@ export function AdminPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const toggleActiveMut = useMutation({
-    mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
-      updateProfile(id, { is_active }),
-    onSuccess: (_d, v) => {
-      toast.success(v.is_active ? "Paciente activado" : "Paciente desactivado");
-      qc.invalidateQueries({ queryKey: profileKeys.all });
-    },
-    onError: (e: Error) => toast.error(e.message),
-  });
+  const changeStatus = useChangeUserStatus();
 
   if (loading) {
     return (
@@ -142,7 +133,7 @@ export function AdminPage() {
                 <div className="flex-1 min-w-0">
                   <CardTitle>Administrar usuarios</CardTitle>
                   <CardDescription>
-                    Administradores, equipo y pacientes: roles, permisos y acceso.
+                    Administradores y equipo: roles, permisos y acceso.
                   </CardDescription>
                 </div>
                 <ChevronRight
@@ -194,15 +185,7 @@ export function AdminPage() {
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate flex items-center gap-2">
                       {p.full_name ?? "Sin nombre"}
-                      {p.is_active ? (
-                        <Badge variant="secondary" className="text-[10px]">
-                          Activo
-                        </Badge>
-                      ) : (
-                        <Badge variant="destructive" className="text-[10px]">
-                          Inactivo
-                        </Badge>
-                      )}
+                      <UserStatusBadge status={p.status} />
                     </div>
                     <div className="text-xs text-muted-foreground truncate">{p.email}</div>
                   </div>
@@ -210,20 +193,15 @@ export function AdminPage() {
                     <span>{p.sport ?? "—"}</span>
                     <span>{p.goal ?? "—"}</span>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Label
-                      htmlFor={`active-${p.id}`}
-                      className="text-xs text-muted-foreground hidden md:block"
-                    >
-                      Acceso
-                    </Label>
-                    <Switch
-                      id={`active-${p.id}`}
-                      checked={p.is_active}
-                      disabled={!canEdit}
-                      onCheckedChange={(v) => toggleActiveMut.mutate({ id: p.id, is_active: v })}
+                  {canEdit && (
+                    <UserStatusSelect
+                      label={`Estado de ${p.full_name ?? p.email ?? "paciente"}`}
+                      value={p.status}
+                      onChange={(status) => changeStatus.mutate({ id: p.id, status })}
+                      disabled={changeStatus.isPending}
+                      className="w-28 sm:w-36"
                     />
-                  </div>
+                  )}
                   {canEdit && (
                     <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
                       <Pencil className="h-3.5 w-3.5" />

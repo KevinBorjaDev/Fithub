@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 
-import { fetchProfile, fetchProfiles } from "./api";
+import { fetchProfile, fetchProfiles, fetchUserStatuses } from "./api";
 
 export const profileKeys = {
   all: ["profiles"] as const,
@@ -21,5 +21,13 @@ export function useProfile(id: string | null | undefined) {
     queryKey: profileKeys.detail(id ?? ""),
     queryFn: () => fetchProfile(id!),
     enabled: !!id,
+  });
+}
+
+export function useUserStatuses() {
+  return useQuery({
+    queryKey: ["user-statuses"],
+    queryFn: fetchUserStatuses,
+    staleTime: Infinity, // los fija una migración: no cambian mientras la app corre
   });
 }

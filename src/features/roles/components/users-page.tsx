@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Plus, UserCog } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, UserCog } from "lucide-react";
+import { useEffect, useMemo } from "react";
 
 import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
@@ -8,8 +8,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useProfiles } from "@/features/profiles/queries";
 import { FeaturesSection } from "@/features/roles/components/features-section";
-import { RoleCard } from "@/features/roles/components/role-card";
-import { RoleFormDialog } from "@/features/roles/components/role-form-dialog";
+import { RolesSection } from "@/features/roles/components/roles-section";
 import { UsersSection } from "@/features/roles/components/users-section";
 import { useFeatures, useRoleAssignments, useRoles } from "@/features/roles/queries";
 import { useAuth } from "@/hooks/use-auth";
@@ -18,7 +17,6 @@ import { useAuth } from "@/hooks/use-auth";
 export function UsersPage() {
   const { isAdmin, loading, user } = useAuth();
   const navigate = useNavigate();
-  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     if (!loading && !isAdmin) navigate({ to: "/dashboard", replace: true });
@@ -60,7 +58,7 @@ export function UsersPage() {
             <div>
               <CardTitle>Administrar usuarios</CardTitle>
               <CardDescription>
-                Administradores, equipo y pacientes: su rol, su acceso y qué puede hacer cada rol.
+                Administradores y equipo: su rol, su estado y qué puede hacer cada rol.
               </CardDescription>
             </div>
           </div>
@@ -86,35 +84,18 @@ export function UsersPage() {
               currentUserId={user?.id ?? null}
             />
           </TabsContent>
-          <TabsContent value="roles" className="mt-4 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <p className="text-sm text-muted-foreground">
-                Crea roles para tu equipo (por ejemplo, asistentes) y elige qué puede ver o
-                gestionar cada uno.
-              </p>
-              <Button size="sm" onClick={() => setCreating(true)}>
-                <Plus className="h-4 w-4" aria-hidden />
-                Nuevo rol
-              </Button>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              {(rolesQuery.data ?? []).map((role) => (
-                <RoleCard
-                  key={role.key}
-                  role={role}
-                  features={featuresQuery.data ?? []}
-                  memberCount={memberCount.get(role.key) ?? 0}
-                />
-              ))}
-            </div>
+          <TabsContent value="roles" className="mt-4">
+            <RolesSection
+              roles={rolesQuery.data ?? []}
+              features={featuresQuery.data ?? []}
+              memberCount={memberCount}
+            />
           </TabsContent>
           <TabsContent value="features" className="mt-4">
             <FeaturesSection features={featuresQuery.data ?? []} roles={rolesQuery.data ?? []} />
           </TabsContent>
         </Tabs>
       )}
-
-      {creating && <RoleFormDialog onClose={() => setCreating(false)} />}
     </div>
   );
 }

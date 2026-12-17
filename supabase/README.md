@@ -39,8 +39,13 @@ de fallar al pulsarlos. No hay que tocar código al activarlos.
 En _Authentication → URL Configuration_:
 
 - **Site URL**: la URL de producción.
-- **Redirect URLs**: agregar la de producción, `http://localhost:3000` para
-  desarrollo y, cuando exista la app móvil, su deep link.
+- **Redirect URLs**: agregar la de producción y la de desarrollo terminadas en `/**`
+  (`https://<dominio>/**` y `http://localhost:3000/**`), para que valga `/reset-password`. Cuando exista la app móvil, también su deep link.
+
+En _Authentication → Emails → SMTP Settings_: configurar un SMTP propio (Resend, Brevo, etc.) antes
+de salir a producción. Sin él **no llega el correo de «olvidé mi contraseña»** ni el de confirmación
+de registro: el de prueba de Supabase solo envía a miembros de la organización y con un límite muy
+bajo.
 
 En _Authentication → Email Templates_: revisar los correos de confirmación y
 de recuperación de contraseña (la app tiene una ruta `/reset-password`).
@@ -63,6 +68,42 @@ _Admin → Administrar usuarios_ (`/admin-users`).
 
 Copiar `.env.example` a `.env` y completar con los valores de
 _Settings → API_. El `.env` está en `.gitignore` y no debe subirse.
+
+### 4. Qué datos se guardan de los usuarios que no son administradores
+
+Conviene revisarlo con el cliente antes de entregar la instancia: incluye **datos de salud**, así que
+el consultorio debe informar a sus pacientes y contar con su consentimiento.
+
+**Todos** (equipo y pacientes):
+
+| Dato                             | Dónde                        | Quién lo pone                                  |
+| -------------------------------- | ---------------------------- | ---------------------------------------------- |
+| Nombre (`full_name`)             | `profiles`                   | El paciente al registrarse; el admin al equipo |
+| Correo (`email`)                 | Supabase Auth y `profiles`   | Igual que el nombre                            |
+| Contraseña                       | Supabase Auth, solo su hash  | La persona                                     |
+| Foto de perfil (`avatar_url`)    | `profiles`, bucket `avatars` | La persona, o su cuenta de Google. Opcional    |
+| Rol (`role`)                     | `user_roles`                 | Automático en pacientes; el admin en el resto  |
+| Estado (`status`)                | `profiles`                   | Automático; lo cambia quien edita pacientes    |
+| Fecha de alta y de último cambio | `profiles`                   | Automático                                     |
+| Avisos recibidos y si los leyó   | `notifications`              | Automático                                     |
+
+Al **equipo** (asistentes, nutricionistas asociados…) no se le pide nada más.
+
+**Solo pacientes:**
+
+| Dato                                                              | Dónde                                               |
+| ----------------------------------------------------------------- | --------------------------------------------------- |
+| Fecha de nacimiento, talla, peso, deporte y objetivo              | `profiles`                                          |
+| Inicio y fin del programa, próxima consulta                       | `profiles`                                          |
+| Medidas por fecha: sexo, edad, peso, talla, perímetros y pliegues | `anthropometric_measurements`                       |
+| Fotos de progreso y sus comentarios                               | `photo_sessions`, `photos`, bucket `patient-photos` |
+| Exámenes, fichas y tratamientos, con sus comentarios              | `documents`, bucket `patient-documents`             |
+| Plan nutricional en PDF                                           | `nutrition_plans`, bucket `nutrition-plans`         |
+| Rutina, cargas, repeticiones, comentarios e historial de sesiones | `training_*`                                        |
+| Respuestas de la encuesta mensual                                 | `monthly_surveys`                                   |
+
+Quién puede ver cada cosa se define en [Roles y permisos](#roles-y-permisos). Al agregar una columna
+o tabla con datos de usuarios, actualizar estas tablas.
 
 ## Storage
 
@@ -123,12 +164,41 @@ hasta que el código la use. Para desarrollarla:
    `ON CONFLICT` por si el admin ya la había creado.
 2. Agregar sus claves a `src/features/auth/permissions.ts` y usar `can(...)` en las pantallas.
 
+### Estados de usuario
+
+Cada perfil tiene un estado (`profiles.status` → `user_statuses`). Migración
+`20261217050000_user_statuses.sql`, que reemplaza a `is_active`.
+
+| Estado     | ¿Accede? | Cuándo                                          |
+| ---------- | -------- | ----------------------------------------------- |
+| `pending`  | No       | Creado por el admin, con contraseña provisional |
+| `active`   | Sí       | Paciente registrado, o quien ya puso la suya    |
+| `inactive` | No       | Alguien con `patients.edit` le quitó el acceso  |
+
+- `has_permission()` exige un estado con `allows_access`: el equipo inactivo o pendiente no tiene
+  permisos tampoco en la API.
+- La persona solo puede pasar su cuenta de `pending` a `active`. `pending` solo lo pone el
+  servidor. Un administrador no puede quedar sin acceso: antes hay que cambiarle el rol.
+- **Agregar un estado:** una migración que inserte la fila. La app lee el nombre y el acceso de la
+  tabla.
+- **Límite:** un paciente inactivo queda bloqueado en la pantalla, pero las políticas de dueño aún
+  le dejan leer sus propios datos por la API.
+
 ### Crear usuarios del equipo
 
-El admin los crea en _Administrar usuarios → Usuarios → Crear usuario_, con una contraseña
-provisional. Lo hace la Edge Function `create-user`, porque crear cuentas ajenas necesita la
-clave de servicio. La función comprueba que quien llama sea `admin`, rechaza el rol `patient` y,
-si no puede asignar el rol, borra la cuenta. Los pacientes se registran solos.
+El admin los crea en _Administrar usuarios → Usuarios → Crear usuario_ y recibe una contraseña
+provisional para entregársela a la persona. No se envía ningún correo. Los pacientes se registran
+solos.
+
+- Lo hace la Edge Function `create-user`, porque crear cuentas ajenas necesita la clave de
+  servicio. Comprueba que quien llama sea `admin`, rechaza el rol `patient` y, si algo falla a
+  medias, borra la cuenta nueva.
+- La cuenta queda `pending`, sin permisos, hasta que la persona entra y cambia la contraseña en
+  `/activate-account`. La app la lleva siempre ahí.
+- La contraseña provisional se muestra una sola vez. Mientras la cuenta siga pendiente, el botón
+  **Nueva contraseña** genera otra.
+- **Editar** cambia el nombre y el correo, también con `create-user`: el correo hay que
+  actualizarlo en Auth (con él se inicia sesión) y en `profiles`. No vale para pacientes.
 
 ## Notas de operación
 
