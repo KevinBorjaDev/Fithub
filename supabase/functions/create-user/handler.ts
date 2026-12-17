@@ -15,7 +15,15 @@ const reply = (status: number, body: Record<string, unknown>) =>
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
-const EMAIL_TAKEN = "Ya existe un usuario con ese correo: cámbiale el rol desde la lista";
+const EMAIL_TAKEN = "Ya existe un usuario con ese correo";
+
+function invalidData(fullName: string, email: string): string | null {
+  if (!fullName || fullName.length > 120) return "Escribe un nombre válido";
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) {
+    return "Escribe un correo válido";
+  }
+  return null;
+}
 
 /**
  * Contraseña provisional, tipo "Kf7m-Rw2x-Hn9c". Sin caracteres que se confundan al dictarla
@@ -33,12 +41,14 @@ export function provisionalPassword(): string {
 }
 
 /**
- * Crea una cuenta del equipo, o cambia la contraseña provisional de una que sigue pendiente.
+ * Cuentas del equipo (todas menos las de pacientes).
  *
- *   { full_name, email, role }   crea la cuenta, pendiente y con su rol
- *   { reset_user_id }            genera otra contraseña provisional
+ *   { full_name, email, role }              crea la cuenta, pendiente y con su rol
+ *   { reset_user_id }                       genera otra contraseña provisional, si sigue pendiente
+ *   { update_user_id, full_name, email }    cambia el nombre y el correo de acceso
  *
- * Responde con la contraseña, que no se guarda en ningún sitio: el admin la ve una sola vez.
+ * Las dos primeras responden con la contraseña, que no se guarda en ningún sitio: el admin la ve
+ * una sola vez.
  * `admin` es un cliente con la clave de servicio, que se salta RLS: por eso aquí se comprueba a
  * mano que quien llama sea administrador.
  */
@@ -56,11 +66,15 @@ export async function handleCreateUser(req: Request, admin: SupabaseClient): Pro
     _role: "admin",
   });
   if (adminError) return reply(500, { error: "No se pudo comprobar tu rol" });
-  if (isAdmin !== true) return reply(403, { error: "Solo el administrador puede crear usuarios" });
+  if (isAdmin !== true)
+    return reply(403, { error: "Solo el administrador puede gestionar usuarios" });
 
   const body = await req.json().catch(() => null);
   const resetUserId = text(body?.reset_user_id);
-  return resetUserId ? resetPassword(admin, resetUserId) : createUser(admin, body);
+  if (resetUserId) return resetPassword(admin, resetUserId);
+  const updateUserId = text(body?.update_user_id);
+  if (updateUserId) return updateUser(admin, updateUserId, body);
+  return createUser(admin, body);
 }
 
 async function createUser(
@@ -70,10 +84,8 @@ async function createUser(
   const fullName = text(body?.full_name);
   const email = text(body?.email).toLowerCase();
   const role = text(body?.role);
-  if (!fullName || fullName.length > 120) return reply(400, { error: "Escribe un nombre válido" });
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 255) {
-    return reply(400, { error: "Escribe un correo válido" });
-  }
+  const invalid = invalidData(fullName, email);
+  if (invalid) return reply(400, { error: invalid });
   if (role === "patient") return reply(400, { error: "Los pacientes se registran desde la app" });
 
   const { data: roleRow, error: roleError } = await admin
@@ -93,7 +105,10 @@ async function createUser(
     user_metadata: { full_name: fullName },
   });
   if (createError || !created.user) {
-    if (createError?.code === "email_exists") return reply(409, { error: EMAIL_TAKEN });
+    if (createError?.code === "email_exists")
+      return reply(409, {
+        error: `${EMAIL_TAKEN}. Si es paciente, usa otro para su cuenta del equipo`,
+      });
     console.error("createUser", createError);
     return reply(500, { error: "No se pudo crear el usuario" });
   }
@@ -143,4 +158,64 @@ async function resetPassword(admin: SupabaseClient, userId: string): Promise<Res
     return reply(500, { error: "No se pudo cambiar la contraseña" });
   }
   return reply(200, { password });
+}
+
+async function updateUser(
+  admin: SupabaseClient,
+  userId: string,
+  body: Record<string, unknown> | null,
+): Promise<Response> {
+  const fullName = text(body?.full_name);
+  const email = text(body?.email).toLowerCase();
+  const invalid = invalidData(fullName, email);
+  if (invalid) return reply(400, { error: invalid });
+
+  const { data: assignment, error: roleError } = await admin
+    .from("user_roles")
+    .select("role")
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (roleError) return reply(500, { error: "No se pudo comprobar el usuario" });
+  if (!assignment) return reply(404, { error: "Ese usuario no existe" });
+  if (assignment.role === "patient") {
+    return reply(403, { error: "Los datos de un paciente se editan desde su ficha" });
+  }
+
+  const { data: found, error: userError } = await admin.auth.admin.getUserById(userId);
+  if (userError || !found.user) return reply(500, { error: "No se pudo comprobar el usuario" });
+  const previousEmail = found.user.email;
+  const emailChanged = email !== previousEmail;
+
+  // El correo vive en dos sitios: en Auth, con el que se inicia sesión, y en el perfil.
+  if (emailChanged) {
+    const { error } = await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
+    if (error?.code === "email_exists") return reply(409, { error: EMAIL_TAKEN });
+    if (error) {
+      console.error("updateUserById", error);
+      return reply(500, { error: "No se pudo cambiar el correo" });
+    }
+  }
+
+  const { data: updated, error: profileError } = await admin
+    .from("profiles")
+    .update({ full_name: fullName, email })
+    .eq("id", userId)
+    .select("id");
+  if (profileError || updated?.length !== 1) {
+    console.error("profiles", profileError);
+    if (emailChanged) {
+      const { error: undoError } = await admin.auth.admin.updateUserById(userId, {
+        email: previousEmail,
+        email_confirm: true,
+      });
+      if (undoError) {
+        console.error("deshacer correo", undoError);
+        return reply(500, {
+          error: `Ya entra con ${email}, pero no se actualizó la lista: vuelve a guardar`,
+        });
+      }
+    }
+    return reply(500, { error: "No se pudieron guardar los datos" });
+  }
+  return reply(200, { id: userId });
 }

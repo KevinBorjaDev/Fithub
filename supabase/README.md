@@ -69,6 +69,42 @@ _Admin → Administrar usuarios_ (`/admin-users`).
 Copiar `.env.example` a `.env` y completar con los valores de
 _Settings → API_. El `.env` está en `.gitignore` y no debe subirse.
 
+### 4. Qué datos se guardan de los usuarios que no son administradores
+
+Conviene revisarlo con el cliente antes de entregar la instancia: incluye **datos de salud**, así que
+el consultorio debe informar a sus pacientes y contar con su consentimiento.
+
+**Todos** (equipo y pacientes):
+
+| Dato                             | Dónde                        | Quién lo pone                                  |
+| -------------------------------- | ---------------------------- | ---------------------------------------------- |
+| Nombre (`full_name`)             | `profiles`                   | El paciente al registrarse; el admin al equipo |
+| Correo (`email`)                 | Supabase Auth y `profiles`   | Igual que el nombre                            |
+| Contraseña                       | Supabase Auth, solo su hash  | La persona                                     |
+| Foto de perfil (`avatar_url`)    | `profiles`, bucket `avatars` | La persona, o su cuenta de Google. Opcional    |
+| Rol (`role`)                     | `user_roles`                 | Automático en pacientes; el admin en el resto  |
+| Estado (`status`)                | `profiles`                   | Automático; lo cambia quien edita pacientes    |
+| Fecha de alta y de último cambio | `profiles`                   | Automático                                     |
+| Avisos recibidos y si los leyó   | `notifications`              | Automático                                     |
+
+Al **equipo** (asistentes, nutricionistas asociados…) no se le pide nada más.
+
+**Solo pacientes:**
+
+| Dato                                                              | Dónde                                               |
+| ----------------------------------------------------------------- | --------------------------------------------------- |
+| Fecha de nacimiento, talla, peso, deporte y objetivo              | `profiles`                                          |
+| Inicio y fin del programa, próxima consulta                       | `profiles`                                          |
+| Medidas por fecha: sexo, edad, peso, talla, perímetros y pliegues | `anthropometric_measurements`                       |
+| Fotos de progreso y sus comentarios                               | `photo_sessions`, `photos`, bucket `patient-photos` |
+| Exámenes, fichas y tratamientos, con sus comentarios              | `documents`, bucket `patient-documents`             |
+| Plan nutricional en PDF                                           | `nutrition_plans`, bucket `nutrition-plans`         |
+| Rutina, cargas, repeticiones, comentarios e historial de sesiones | `training_*`                                        |
+| Respuestas de la encuesta mensual                                 | `monthly_surveys`                                   |
+
+Quién puede ver cada cosa se define en [Roles y permisos](#roles-y-permisos). Al agregar una columna
+o tabla con datos de usuarios, actualizar estas tablas.
+
 ## Storage
 
 Ocho buckets, todos **privados**. El acceso se resuelve con signed URLs
@@ -161,6 +197,8 @@ solos.
   `/activate-account`. La app la lleva siempre ahí.
 - La contraseña provisional se muestra una sola vez. Mientras la cuenta siga pendiente, el botón
   **Nueva contraseña** genera otra.
+- **Editar** cambia el nombre y el correo, también con `create-user`: el correo hay que
+  actualizarlo en Auth (con él se inicia sesión) y en `profiles`. No vale para pacientes.
 
 ## Notas de operación
 

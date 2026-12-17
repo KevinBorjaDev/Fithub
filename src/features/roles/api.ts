@@ -148,14 +148,12 @@ export async function fetchRoleAssignments(): Promise<RoleAssignment[]> {
 }
 
 /**
- * Llama a la Edge Function `create-user` y devuelve la contraseña provisional. Crear cuentas
- * ajenas necesita la clave de servicio, que no puede estar en el navegador.
+ * Llama a la Edge Function `create-user`. Crear o modificar cuentas ajenas necesita la clave de
+ * servicio, que no puede estar en el navegador.
  */
-async function callCreateUser(body: Record<string, string>): Promise<string> {
-  const { data, error } = await supabase.functions.invoke<{ password: string }>("create-user", {
-    body,
-  });
-  if (data?.password) return data.password;
+async function callUserFunction<T>(body: Record<string, string>): Promise<T> {
+  const { data, error } = await supabase.functions.invoke<T>("create-user", { body });
+  if (data && !error) return data;
   if (error instanceof FunctionsHttpError) {
     // El motivo viene en el cuerpo de la respuesta, no en el mensaje del error.
     const response = await (error.context as Response).json().catch(() => null);
@@ -165,13 +163,28 @@ async function callCreateUser(body: Record<string, string>): Promise<string> {
 }
 
 /** Crea una cuenta del equipo, pendiente y con su rol. Devuelve su contraseña provisional. */
-export function createUser(input: { fullName: string; email: string; role: string }) {
-  return callCreateUser({ full_name: input.fullName, email: input.email, role: input.role });
+export async function createUser(input: { fullName: string; email: string; role: string }) {
+  const { password } = await callUserFunction<{ password: string }>({
+    full_name: input.fullName,
+    email: input.email,
+    role: input.role,
+  });
+  return password;
 }
 
 /** Genera otra contraseña provisional para una cuenta que sigue pendiente. */
-export function resetProvisionalPassword(userId: string) {
-  return callCreateUser({ reset_user_id: userId });
+export async function resetProvisionalPassword(userId: string) {
+  const { password } = await callUserFunction<{ password: string }>({ reset_user_id: userId });
+  return password;
+}
+
+/** Cambia el nombre y el correo de acceso de alguien del equipo. */
+export async function updateUser(input: { userId: string; fullName: string; email: string }) {
+  await callUserFunction<{ id: string }>({
+    update_user_id: input.userId,
+    full_name: input.fullName,
+    email: input.email,
+  });
 }
 
 /** Cada usuario tiene un solo rol: asignar uno reemplaza al que tenía. */

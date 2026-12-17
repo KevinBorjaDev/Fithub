@@ -30,7 +30,7 @@ export function RoleFormDialog({ role, onClose }: { role?: Role; onClose: () => 
       else await createRole(input);
     },
     onSuccess: () => {
-      toast.success(role ? "Rol actualizado" : "Rol creado: ahora elige sus permisos");
+      toast.success(role ? "Rol actualizado" : "Rol creado: ahora elige sus accesos");
       qc.invalidateQueries({ queryKey: roleKeys.list() });
       onClose();
     },

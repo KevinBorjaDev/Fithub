@@ -25,15 +25,11 @@ import { profileKeys } from "@/features/profiles/queries";
 import { createUser, type Role } from "@/features/roles/api";
 import type { Credentials } from "@/features/roles/components/credentials-dialog";
 import { roleKeys } from "@/features/roles/queries";
+import { userDataSchema } from "@/features/roles/user-schema";
 import { errorMessage } from "@/lib/errors";
 import { firstIssue } from "@/lib/validation";
 
-// Las mismas reglas que valida la Edge Function create-user.
-const userSchema = z.object({
-  fullName: z.string().trim().min(1, "Escribe el nombre").max(120, "El nombre es demasiado largo"),
-  email: z.string().trim().email("Escribe un correo válido").max(255),
-  role: z.string().min(1, "Elige un rol"),
-});
+const newUserSchema = userDataSchema.extend({ role: z.string().min(1, "Elige un rol") });
 
 /** Crea una cuenta del equipo. Los pacientes no se crean aquí: se registran ellos mismos. */
 export function CreateUserDialog({
@@ -62,7 +58,7 @@ export function CreateUserDialog({
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = userSchema.safeParse({ fullName, email, role });
+    const parsed = newUserSchema.safeParse({ fullName, email, role });
     if (!parsed.success) {
       toast.error(firstIssue(parsed.error));
       return;

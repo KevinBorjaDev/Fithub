@@ -219,6 +219,7 @@ Supabase; los tipos generados coinciden con los del código. Falta probarlo en e
 - [x] Crear usuarios del equipo desde `/admin-users` (2026-12-17) con la Edge Function
       `create-user`: el admin recibe una contraseña provisional y la persona la cambia al entrar.
       Se descartó la invitación por correo porque exige configurar un SMTP.
+- [x] Editar nombre y correo de los usuarios del equipo, con la misma función.
 - [ ] Desplegar la función: `npx supabase functions deploy create-user --use-api`. El script de
       alta de instancias también debe hacerlo.
 - [ ] Antes de producción: SMTP propio. Sin él no funciona «olvidé mi contraseña».

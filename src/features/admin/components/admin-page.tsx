@@ -133,7 +133,7 @@ export function AdminPage() {
                 <div className="flex-1 min-w-0">
                   <CardTitle>Administrar usuarios</CardTitle>
                   <CardDescription>
-                    Administradores, equipo y pacientes: roles, permisos y acceso.
+                    Administradores y equipo: roles, permisos y acceso.
                   </CardDescription>
                 </div>
                 <ChevronRight
