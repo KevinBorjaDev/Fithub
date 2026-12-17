@@ -25,12 +25,14 @@ function PlatformIcon({ platform, className }: { platform: Platform; className?:
 
 export function VideoCard({
   video,
-  isAdmin,
+  canEdit,
+  canDelete,
   onChanged,
   onEdit,
 }: {
   video: SocialVideo;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   onChanged: () => void;
   onEdit: () => void;
 }) {
@@ -89,7 +91,7 @@ export function VideoCard({
         <Button size="sm" variant="ghost" onClick={copyLink} title="Copiar enlace">
           <Link2 className="h-3 w-3 mr-2" /> Copiar
         </Button>
-        {isAdmin && (
+        {canEdit && (
           <Button
             size="icon"
             variant="ghost"
@@ -100,10 +102,11 @@ export function VideoCard({
             <Pencil className="h-4 w-4" />
           </Button>
         )}
-        {isAdmin && (
+        {canDelete && (
           <AlertDialog>
             <AlertDialogTrigger asChild>
               <Button
+                aria-label="Eliminar video"
                 size="icon"
                 variant="ghost"
                 className="text-muted-foreground hover:text-destructive"

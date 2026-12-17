@@ -25,7 +25,8 @@ export function SessionCard({
 }: {
   session: PhotoSession;
   onOpen: () => void;
-  onDelete: () => void;
+  /** Sin esta función no se muestra el botón de eliminar. */
+  onDelete?: () => void;
 }) {
   const { data: count } = useSessionPhotoCount(session.id);
   return (
@@ -43,31 +44,33 @@ export function SessionCard({
               {count ?? 0} / 4 fotos
             </Badge>
           </button>
-          <AlertDialog>
-            <AlertDialogTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Eliminar carpeta de fotos"
-                className="text-muted-foreground hover:text-destructive shrink-0"
-              >
-                <Trash2 className="h-4 w-4" />
-              </Button>
-            </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>Eliminar carpeta</AlertDialogTitle>
-                <AlertDialogDescription>
-                  Se eliminarán todas las fotos y comentarios de esta fecha. Esta acción no se puede
-                  deshacer.
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                <AlertDialogAction onClick={onDelete}>Eliminar</AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          {onDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Eliminar carpeta de fotos"
+                  className="text-muted-foreground hover:text-destructive shrink-0"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Eliminar carpeta</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Se eliminarán todas las fotos y comentarios de esta fecha. Esta acción no se
+                    puede deshacer.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                  <AlertDialogAction onClick={onDelete}>Eliminar</AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          )}
         </div>
       </CardContent>
     </Card>

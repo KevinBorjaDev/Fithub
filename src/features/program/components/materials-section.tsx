@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -50,7 +51,15 @@ import { toast } from "sonner";
 // ==========================================================
 // Materiales educativos (con sub-categorías)
 // ==========================================================
-export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search: string }) {
+export function MaterialsSection({
+  canEdit,
+  canDelete,
+  search,
+}: {
+  canEdit: boolean;
+  canDelete: boolean;
+  search: string;
+}) {
   const qc = useQueryClient();
   const [newCategory, setNewCategory] = useState("");
   const [savingCat, setSavingCat] = useState(false);
@@ -60,7 +69,8 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
   const [meta, setMeta] = useState({ title: "", description: "" });
   const [uploading, setUploading] = useState(false);
 
-  const { data: categories, isLoading } = useMaterialCategories();
+  const mainQuery = useMaterialCategories();
+  const { data: categories, isLoading } = mainQuery;
   const { data: resources } = useResources("materiales_educativos");
 
   const refresh = () => {
@@ -164,7 +174,7 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
               etc.).
             </p>
           </div>
-          {isAdmin && (
+          {canEdit && (
             <div className="flex flex-wrap gap-2 pt-3">
               <Input
                 value={newCategory}
@@ -210,6 +220,7 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
                 Título
               </label>
               <Input
+                aria-label="Título"
                 value={meta.title}
                 onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
               />
@@ -219,6 +230,7 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
                 Descripción (opcional)
               </label>
               <Textarea
+                aria-label="Descripción (opcional)"
                 rows={3}
                 value={meta.description}
                 onChange={(e) => setMeta((m) => ({ ...m, description: e.target.value }))}
@@ -241,10 +253,10 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
         </DialogContent>
       </Dialog>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {mainQuery.isError ? (
+        <QueryErrorState query={mainQuery} />
+      ) : isLoading ? (
+        <LoadingState />
       ) : (categories && categories.length > 0) || uncategorized.length > 0 ? (
         <div className="space-y-4">
           {(categories ?? []).map((cat) => {
@@ -263,48 +275,53 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
                       <MaterialCategoryTitle
                         cat={cat}
                         count={catRes.length}
-                        isAdmin={isAdmin}
+                        canEdit={canEdit}
                         onRename={(name) => renameCategory(cat.id, name)}
                       />
                     </div>
-                    {isAdmin && (
+                    {(canEdit || canDelete) && (
                       <div className="flex items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => {
-                            setUploadCat(cat);
-                            fileRef.current?.click();
-                          }}
-                        >
-                          <Upload className="h-3 w-3 mr-2" /> Subir archivo
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="text-muted-foreground hover:text-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Eliminar categoría</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Los archivos ({catRes.length}) quedarán sin categoría, no se
-                                borrarán.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => removeCategory(cat.id)}>
-                                Eliminar
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
+                        {canEdit && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              setUploadCat(cat);
+                              fileRef.current?.click();
+                            }}
+                          >
+                            <Upload className="h-3 w-3 mr-2" /> Subir archivo
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                aria-label="Eliminar categoría"
+                                size="icon"
+                                variant="ghost"
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Eliminar categoría</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Los archivos ({catRes.length}) quedarán sin categoría, no se
+                                  borrarán.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => removeCategory(cat.id)}>
+                                  Eliminar
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
                       </div>
                     )}
                   </div>
@@ -322,7 +339,8 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
                         <ResourceCard
                           key={r.id}
                           resource={r}
-                          isAdmin={isAdmin}
+                          canEdit={canEdit}
+                          canDelete={canDelete}
                           onChanged={refresh}
                         />
                       ))}
@@ -351,7 +369,8 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
                         <ResourceCard
                           key={r.id}
                           resource={r}
-                          isAdmin={isAdmin}
+                          canEdit={canEdit}
+                          canDelete={canDelete}
                           onChanged={refresh}
                         />
                       ))}
@@ -369,7 +388,7 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
             </div>
             <div className="text-lg font-semibold text-foreground">Aún no hay categorías</div>
             <p className="text-sm text-muted-foreground mt-1">
-              {isAdmin
+              {canEdit
                 ? "Crea la primera categoría para agrupar los materiales."
                 : "El nutricionista aún no ha publicado materiales."}
             </p>
@@ -383,12 +402,12 @@ export function MaterialsSection({ isAdmin, search }: { isAdmin: boolean; search
 function MaterialCategoryTitle({
   cat,
   count,
-  isAdmin,
+  canEdit,
   onRename,
 }: {
   cat: MaterialCategory;
   count: number;
-  isAdmin: boolean;
+  canEdit: boolean;
   onRename: (name: string) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -410,19 +429,27 @@ function MaterialCategoryTitle({
     }
   };
 
-  if (editing && isAdmin) {
+  if (editing && canEdit) {
     return (
       <div className="flex items-center gap-2">
         <Input
+          aria-label="Nombre de la categoría"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="h-8 max-w-[220px]"
           autoFocus
         />
-        <Button size="icon" variant="ghost" onClick={save} disabled={saving}>
+        <Button
+          aria-label="Guardar nombre"
+          size="icon"
+          variant="ghost"
+          onClick={save}
+          disabled={saving}
+        >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         </Button>
         <Button
+          aria-label="Cancelar"
           size="icon"
           variant="ghost"
           onClick={() => {
@@ -441,8 +468,9 @@ function MaterialCategoryTitle({
     <div>
       <div className="flex items-center gap-2">
         <CardTitle className="text-lg">{cat.name}</CardTitle>
-        {isAdmin && (
+        {canEdit && (
           <Button
+            aria-label="Renombrar categoría"
             size="icon"
             variant="ghost"
             className="h-6 w-6 text-muted-foreground"

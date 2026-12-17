@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -27,14 +28,23 @@ import { Folder, Loader2, Pencil, Plus, Save, Share2, Trash2, X } from "lucide-r
 import { useState } from "react";
 import { toast } from "sonner";
 
-export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: string }) {
+export function SocialSection({
+  canEdit,
+  canDelete,
+  search,
+}: {
+  canEdit: boolean;
+  canDelete: boolean;
+  search: string;
+}) {
   const qc = useQueryClient();
   const [newCategory, setNewCategory] = useState("");
   const [savingCat, setSavingCat] = useState(false);
   const [videoDialogCat, setVideoDialogCat] = useState<SocialCategory | null>(null);
   const [editVideo, setEditVideo] = useState<SocialVideo | null>(null);
 
-  const { data: categories, isLoading } = useSocialCategories();
+  const mainQuery = useSocialCategories();
+  const { data: categories, isLoading } = mainQuery;
   const { data: videos } = useSocialVideos();
 
   const refresh = () => {
@@ -101,7 +111,7 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
               </p>
             </div>
           </div>
-          {isAdmin && (
+          {canEdit && (
             <div className="flex flex-wrap gap-2 pt-3">
               <Input
                 value={newCategory}
@@ -123,10 +133,10 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
         </CardHeader>
       </Card>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {mainQuery.isError ? (
+        <QueryErrorState query={mainQuery} />
+      ) : isLoading ? (
+        <LoadingState />
       ) : categories && categories.length > 0 ? (
         <div className="space-y-4">
           {categories.map((cat) => {
@@ -145,41 +155,50 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
                       <CategoryTitle
                         cat={cat}
                         count={catVideos.length}
-                        isAdmin={isAdmin}
+                        canEdit={canEdit}
                         onRename={(name) => renameCategory(cat.id, name)}
                       />
                     </div>
-                    {isAdmin && (
+                    {(canEdit || canDelete) && (
                       <div className="flex items-center gap-2">
-                        <Button size="sm" variant="outline" onClick={() => setVideoDialogCat(cat)}>
-                          <Plus className="h-3 w-3 mr-2" /> Agregar video
-                        </Button>
-                        <AlertDialog>
-                          <AlertDialogTrigger asChild>
-                            <Button
-                              size="icon"
-                              variant="ghost"
-                              className="text-muted-foreground hover:text-destructive"
-                            >
-                              <Trash2 className="h-4 w-4" />
-                            </Button>
-                          </AlertDialogTrigger>
-                          <AlertDialogContent>
-                            <AlertDialogHeader>
-                              <AlertDialogTitle>Eliminar categoría</AlertDialogTitle>
-                              <AlertDialogDescription>
-                                Se eliminarán también todos los videos ({catVideos.length})
-                                asociados a esta categoría.
-                              </AlertDialogDescription>
-                            </AlertDialogHeader>
-                            <AlertDialogFooter>
-                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                              <AlertDialogAction onClick={() => removeCategory(cat.id)}>
-                                Eliminar
-                              </AlertDialogAction>
-                            </AlertDialogFooter>
-                          </AlertDialogContent>
-                        </AlertDialog>
+                        {canEdit && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => setVideoDialogCat(cat)}
+                          >
+                            <Plus className="h-3 w-3 mr-2" /> Agregar video
+                          </Button>
+                        )}
+                        {canDelete && (
+                          <AlertDialog>
+                            <AlertDialogTrigger asChild>
+                              <Button
+                                aria-label="Eliminar categoría"
+                                size="icon"
+                                variant="ghost"
+                                className="text-muted-foreground hover:text-destructive"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </Button>
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>Eliminar categoría</AlertDialogTitle>
+                                <AlertDialogDescription>
+                                  Se eliminarán también todos los videos ({catVideos.length})
+                                  asociados a esta categoría.
+                                </AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                                <AlertDialogAction onClick={() => removeCategory(cat.id)}>
+                                  Eliminar
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
                       </div>
                     )}
                   </div>
@@ -195,7 +214,8 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
                         <VideoCard
                           key={v.id}
                           video={v}
-                          isAdmin={isAdmin}
+                          canEdit={canEdit}
+                          canDelete={canDelete}
                           onChanged={refresh}
                           onEdit={() => setEditVideo(v)}
                         />
@@ -215,7 +235,7 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
             </div>
             <div className="text-lg font-semibold text-foreground">Aún no hay categorías</div>
             <p className="text-sm text-muted-foreground mt-1">
-              {isAdmin
+              {canEdit
                 ? "Crea la primera categoría para agrupar los videos."
                 : "El nutricionista aún no ha publicado videos."}
             </p>
@@ -237,12 +257,12 @@ export function SocialSection({ isAdmin, search }: { isAdmin: boolean; search: s
 function CategoryTitle({
   cat,
   count,
-  isAdmin,
+  canEdit,
   onRename,
 }: {
   cat: SocialCategory;
   count: number;
-  isAdmin: boolean;
+  canEdit: boolean;
   onRename: (name: string) => Promise<void> | void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -264,19 +284,27 @@ function CategoryTitle({
     }
   };
 
-  if (editing && isAdmin) {
+  if (editing && canEdit) {
     return (
       <div className="flex items-center gap-2">
         <Input
+          aria-label="Nombre de la categoría"
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="h-8 max-w-[220px]"
           autoFocus
         />
-        <Button size="icon" variant="ghost" onClick={save} disabled={saving}>
+        <Button
+          aria-label="Guardar nombre"
+          size="icon"
+          variant="ghost"
+          onClick={save}
+          disabled={saving}
+        >
           {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         </Button>
         <Button
+          aria-label="Cancelar"
           size="icon"
           variant="ghost"
           onClick={() => {
@@ -295,8 +323,9 @@ function CategoryTitle({
     <div>
       <div className="flex items-center gap-2">
         <CardTitle className="text-lg">{cat.name}</CardTitle>
-        {isAdmin && (
+        {canEdit && (
           <Button
+            aria-label="Renombrar categoría"
             size="icon"
             variant="ghost"
             className="h-6 w-6 text-muted-foreground"

@@ -17,7 +17,9 @@ import {
 import { useState } from "react";
 
 export function ProgramPage() {
-  const { isAdmin, loading } = useAuth();
+  const { can, loading } = useAuth();
+  const canEdit = can("library.edit");
+  const canDelete = can("library.delete");
   const [search, setSearch] = useState("");
 
   if (loading) {
@@ -42,7 +44,7 @@ export function ProgramPage() {
         </h1>
         <p className="text-sm text-muted-foreground">
           Guías, materiales educativos, artículos científicos y contenido de redes sociales.
-          {isAdmin && " Como administrador puedes agregar y organizar el contenido."}
+          {canEdit && " Como administrador puedes agregar y organizar el contenido."}
         </p>
       </div>
 
@@ -77,7 +79,8 @@ export function ProgramPage() {
             category="guias"
             title="Guías"
             description="Documentos guía preparados por el nutricionista."
-            isAdmin={isAdmin}
+            canEdit={canEdit}
+            canDelete={canDelete}
             accept=".pdf,.doc,.docx,.ppt,.pptx"
             emptyLabel="Aún no hay guías disponibles."
             search={search}
@@ -85,7 +88,7 @@ export function ProgramPage() {
         </TabsContent>
 
         <TabsContent value="materiales">
-          <MaterialsSection isAdmin={isAdmin} search={search} />
+          <MaterialsSection canEdit={canEdit} canDelete={canDelete} search={search} />
         </TabsContent>
 
         <TabsContent value="articulos">
@@ -93,7 +96,8 @@ export function ProgramPage() {
             category="articulos_cientificos"
             title="Artículos científicos"
             description="PDF, imágenes o enlaces (Google Drive) a artículos científicos. Solo el nutricionista puede subir o eliminar; los pacientes pueden descargarlos."
-            isAdmin={isAdmin}
+            canEdit={canEdit}
+            canDelete={canDelete}
             accept="image/*,.pdf"
             emptyLabel="Aún no hay artículos científicos publicados."
             allowLink
@@ -102,7 +106,7 @@ export function ProgramPage() {
         </TabsContent>
 
         <TabsContent value="redes">
-          <SocialSection isAdmin={isAdmin} search={search} />
+          <SocialSection canEdit={canEdit} canDelete={canDelete} search={search} />
         </TabsContent>
       </Tabs>
     </div>

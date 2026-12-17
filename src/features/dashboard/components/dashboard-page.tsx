@@ -9,9 +9,9 @@ import { calcAge, calcBMI, daysUntil } from "@/features/dashboard/utils";
 import { ModuleCard } from "@/features/modules/components/module-card";
 import { MODULES } from "@/features/modules/modules";
 import { uploadAvatar } from "@/features/profiles/api";
+import { useAvatarUrl } from "@/features/profiles/use-avatar-url";
 import { profileKeys, useProfile } from "@/features/profiles/queries";
 import { useAuth } from "@/hooks/use-auth";
-import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
 import { formatDateShort } from "@/lib/dates";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CalendarDays, Camera, Loader2, Target, Trophy } from "lucide-react";
@@ -19,7 +19,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 
 export function DashboardPage() {
-  const { user, isAdmin } = useAuth();
+  const { user, can } = useAuth();
   const queryClient = useQueryClient();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -27,10 +27,7 @@ export function DashboardPage() {
   const { data: profile } = useProfile(user?.id);
 
   // avatar_url puede ser una URL externa (p. ej. la foto de Google) o una ruta del bucket.
-  const rawAvatar = profile?.avatar_url ?? null;
-  const isExternalAvatar = !!rawAvatar && rawAvatar.startsWith("http");
-  const { data: signedAvatar } = useSignedUrl(BUCKETS.avatars, isExternalAvatar ? null : rawAvatar);
-  const avatarSrc = (isExternalAvatar ? rawAvatar : signedAvatar) ?? undefined;
+  const avatarSrc = useAvatarUrl(profile?.avatar_url);
 
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -235,7 +232,7 @@ export function DashboardPage() {
         <h2 className="text-lg font-semibold text-foreground mb-4">Tus módulos</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {MODULES.map((m) => (
-            <ModuleCard key={m.id} module={m} isAdmin={isAdmin} />
+            <ModuleCard key={m.id} module={m} canEdit={can("site.edit")} />
           ))}
         </div>
       </div>

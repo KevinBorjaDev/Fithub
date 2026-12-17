@@ -1,9 +1,9 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { type Profile } from "@/features/profiles/api";
+import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { AlertTriangle, CalendarClock, CalendarDays, Pencil } from "lucide-react";
@@ -14,7 +14,8 @@ export function ConsultationCalendar({
   onEdit,
 }: {
   patients: Profile[];
-  onEdit: (p: Profile) => void;
+  /** Sin `onEdit` (usuario sin patients.edit) el calendario es solo de lectura. */
+  onEdit?: (p: Profile) => void;
 }) {
   const [month, setMonth] = useState<Date>(new Date());
   const [selected, setSelected] = useState<Date | undefined>(new Date());
@@ -67,9 +68,13 @@ export function ConsultationCalendar({
               {endingSoon.map(({ p, days }) => (
                 <li key={p.id} className="flex items-center justify-between gap-2">
                   <span className="truncate">
-                    <button className="font-medium hover:underline" onClick={() => onEdit(p)}>
-                      {p.full_name ?? p.email ?? "Paciente"}
-                    </button>{" "}
+                    {onEdit ? (
+                      <button className="font-medium hover:underline" onClick={() => onEdit(p)}>
+                        {p.full_name ?? p.email ?? "Paciente"}
+                      </button>
+                    ) : (
+                      <span className="font-medium">{p.full_name ?? p.email ?? "Paciente"}</span>
+                    )}{" "}
                     <span className="text-muted-foreground">
                       · finaliza {format(parseISO(p.program_end_date!), "d MMM", { locale: es })}
                     </span>
@@ -116,12 +121,7 @@ export function ConsultationCalendar({
                     key={p.id}
                     className="flex items-center gap-3 rounded-lg border border-border/60 p-2"
                   >
-                    <Avatar className="h-8 w-8">
-                      <AvatarImage src={p.avatar_url ?? undefined} />
-                      <AvatarFallback>
-                        {(p.full_name ?? p.email ?? "?").slice(0, 2).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <ProfileAvatar profile={p} className="h-8 w-8" />
                     <div className="flex-1 min-w-0">
                       <div className="text-sm font-medium truncate">
                         {p.full_name ?? "Sin nombre"}
@@ -130,9 +130,16 @@ export function ConsultationCalendar({
                         {format(parseISO(p.next_consultation_date!), "HH:mm")} h · {p.sport ?? "—"}
                       </div>
                     </div>
-                    <Button size="sm" variant="ghost" onClick={() => onEdit(p)}>
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
+                    {onEdit && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        aria-label={`Editar a ${p.full_name ?? p.email ?? "paciente"}`}
+                        onClick={() => onEdit(p)}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                    )}
                   </li>
                 ))}
               </ul>

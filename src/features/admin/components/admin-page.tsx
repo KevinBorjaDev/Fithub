@@ -1,4 +1,4 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -9,24 +9,19 @@ import { ConsultationCalendar } from "@/features/admin/components/consultation-c
 import { EditPatientDialog } from "@/features/admin/components/edit-patient-dialog";
 import { PatientModulesDialog } from "@/features/admin/components/patient-modules-dialog";
 import { updateProfile, type Profile } from "@/features/profiles/api";
+import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { profileKeys, useProfiles } from "@/features/profiles/queries";
 import { useAuth } from "@/hooks/use-auth";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import {
-  ClipboardList,
-  LayoutDashboard,
-  Pencil,
-  Search,
-  ShieldCheck,
-  Sparkles,
-  Users,
-} from "lucide-react";
+import { ChevronRight, LayoutDashboard, Pencil, Search, UserCog, Users } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 
 export function AdminPage() {
-  const { isAdmin, loading } = useAuth();
+  const { can, isAdmin, loading } = useAuth();
+  const canView = can("patients.view");
+  const canEdit = can("patients.edit");
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [search, setSearch] = useState("");
@@ -34,20 +29,21 @@ export function AdminPage() {
   const [accessing, setAccessing] = useState<Profile | null>(null);
 
   useEffect(() => {
-    if (!loading && !isAdmin) navigate({ to: "/dashboard", replace: true });
-  }, [loading, isAdmin, navigate]);
+    if (!loading && !canView) navigate({ to: "/dashboard", replace: true });
+  }, [loading, canView, navigate]);
 
-  const { data: patients, isLoading } = useProfiles({ enabled: isAdmin });
+  const patientsQuery = useProfiles({ enabled: canView });
+  const { data: patients, isLoading } = patientsQuery;
 
   // Restore floating modules dialog when returning to /admin
   useEffect(() => {
-    if (!isAdmin || !patients || accessing) return;
+    if (!canView || !patients || accessing) return;
     const stored =
       typeof window !== "undefined" ? sessionStorage.getItem("admin:viewingPatient") : null;
     if (!stored) return;
     const p = patients.find((x) => x.id === stored);
     if (p) setAccessing(p);
-  }, [isAdmin, patients, accessing]);
+  }, [canView, patients, accessing]);
 
   const openModules = (p: Profile) => {
     try {
@@ -118,46 +114,48 @@ export function AdminPage() {
       </div>
     );
   }
-  if (!isAdmin) return null;
+  if (!canView) return null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 space-y-6">
-      <Card style={{ boxShadow: "var(--shadow-elegant)" }}>
-        <CardHeader>
-          <div className="flex items-center gap-3">
-            <div
-              className="h-10 w-10 rounded-lg flex items-center justify-center"
-              style={{ background: "var(--gradient-primary)" }}
-            >
-              <ShieldCheck className="h-5 w-5 text-primary-foreground" />
-            </div>
-            <div>
-              <CardTitle>Panel de administración</CardTitle>
-              <CardDescription>
-                Gestiona pacientes, sus datos antropométricos y objetivos.
-              </CardDescription>
-            </div>
-          </div>
-          <div className="pt-4">
-            <div className="flex flex-wrap gap-2">
-              <Button asChild variant="outline" size="sm">
-                <Link to="/admin-surveys">
-                  <ClipboardList className="h-4 w-4 mr-2" />
-                  Ver encuestas mensuales
-                </Link>
-              </Button>
-              <Button asChild variant="outline" size="sm">
-                <Link to="/admin-nutri">
-                  <Sparkles className="h-4 w-4 mr-2" />
-                  Conoce a tu Nutri
-                </Link>
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-      </Card>
+      <div>
+        <h1 className="text-2xl font-semibold text-foreground">Panel de administración</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Gestiona pacientes, sus datos antropométricos y objetivos.
+        </p>
+      </div>
 
-      <ConsultationCalendar patients={patients ?? []} onEdit={setEditing} />
+      {isAdmin && (
+        <Link to="/admin-users" className="group block">
+          <Card
+            className="transition-colors group-hover:border-primary/60"
+            style={{ boxShadow: "var(--shadow-elegant)" }}
+          >
+            <CardHeader>
+              <div className="flex items-center gap-3">
+                <div
+                  className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0"
+                  style={{ background: "var(--gradient-primary)" }}
+                >
+                  <UserCog className="h-5 w-5 text-primary-foreground" aria-hidden />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <CardTitle>Administrar usuarios</CardTitle>
+                  <CardDescription>
+                    Administradores, equipo y pacientes: roles, permisos y acceso.
+                  </CardDescription>
+                </div>
+                <ChevronRight
+                  className="h-5 w-5 shrink-0 text-muted-foreground group-hover:text-primary transition-colors"
+                  aria-hidden
+                />
+              </div>
+            </CardHeader>
+          </Card>
+        </Link>
+      )}
+
+      <ConsultationCalendar patients={patients ?? []} onEdit={canEdit ? setEditing : undefined} />
 
       <Card style={{ boxShadow: "var(--shadow-elegant)" }}>
         <CardHeader>
@@ -180,8 +178,10 @@ export function AdminPage() {
           </div>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Cargando pacientes…</p>
+          {patientsQuery.isError ? (
+            <QueryErrorState query={patientsQuery} title="No se pudieron cargar los pacientes" />
+          ) : isLoading ? (
+            <LoadingState label="Cargando pacientes…" className="py-8" />
           ) : filtered.length === 0 ? (
             <p className="text-sm text-muted-foreground py-8 text-center">
               {search ? "Sin resultados." : "Aún no hay pacientes registrados."}
@@ -190,12 +190,7 @@ export function AdminPage() {
             <div className="divide-y divide-border">
               {filtered.map((p) => (
                 <div key={p.id} className="flex items-center gap-4 py-3">
-                  <Avatar className="h-10 w-10">
-                    <AvatarImage src={p.avatar_url ?? undefined} />
-                    <AvatarFallback>
-                      {(p.full_name ?? p.email ?? "?").slice(0, 2).toUpperCase()}
-                    </AvatarFallback>
-                  </Avatar>
+                  <ProfileAvatar profile={p} />
                   <div className="flex-1 min-w-0">
                     <div className="font-medium truncate flex items-center gap-2">
                       {p.full_name ?? "Sin nombre"}
@@ -225,13 +220,16 @@ export function AdminPage() {
                     <Switch
                       id={`active-${p.id}`}
                       checked={p.is_active}
+                      disabled={!canEdit}
                       onCheckedChange={(v) => toggleActiveMut.mutate({ id: p.id, is_active: v })}
                     />
                   </div>
-                  <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
-                    <Pencil className="h-3.5 w-3.5" />
-                    <span className="hidden sm:inline ml-1">Editar</span>
-                  </Button>
+                  {canEdit && (
+                    <Button size="sm" variant="outline" onClick={() => setEditing(p)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline ml-1">Editar</span>
+                    </Button>
+                  )}
                   <Button
                     size="sm"
                     onClick={() => openModules(p)}

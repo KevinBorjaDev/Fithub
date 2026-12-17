@@ -90,8 +90,13 @@ export async function uploadSessionPhoto(input: {
   const path = `${session.user_id}/${session.id}/${angle}-${Date.now()}.${ext}`;
   await uploadFile(BUCKETS.patientPhotos, path, file, { contentType: file.type });
   if (current) {
+    try {
+      await updatePhoto(current.id, { storage_path: path });
+    } catch (err) {
+      await removeFiles(BUCKETS.patientPhotos, [path]);
+      throw err;
+    }
     await removeFiles(BUCKETS.patientPhotos, [current.storage_path]);
-    await updatePhoto(current.id, { storage_path: path });
   } else {
     const { error } = await supabase.from("photos").insert({
       session_id: session.id,
@@ -134,9 +139,12 @@ export async function savePhotoReference(input: {
     size_bytes: file.size,
   };
   if (current) {
-    await removeFiles(BUCKETS.photoReference, [current.storage_path]);
     const { error } = await supabase.from("photo_reference").update(fields).eq("id", current.id);
-    if (error) throw error;
+    if (error) {
+      await removeFiles(BUCKETS.photoReference, [path]);
+      throw error;
+    }
+    await removeFiles(BUCKETS.photoReference, [current.storage_path]);
   } else {
     const { error } = await supabase.from("photo_reference").insert(fields);
     if (error) {

@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { uploadDocument } from "@/features/documents/api";
@@ -14,19 +15,22 @@ import { toast } from "sonner";
 export function CategoryDetail({
   category,
   userId,
-  isAdmin,
+  canEdit,
+  canDelete,
   isOwner,
 }: {
   category: (typeof CATEGORIES)[number];
   userId: string;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   isOwner: boolean;
 }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
 
-  const { data: docs, isLoading } = useDocuments(userId, category.key);
+  const docsQuery = useDocuments(userId, category.key);
+  const { data: docs, isLoading } = docsQuery;
 
   const refresh = () => {
     qc.invalidateQueries({ queryKey: documentKeys.category(userId, category.key) });
@@ -78,7 +82,7 @@ export function CategoryDetail({
                 <p className="text-sm text-muted-foreground">{category.desc}</p>
               </div>
             </div>
-            {(isOwner || isAdmin) && (
+            {(isOwner || canEdit) && (
               <>
                 <input
                   ref={fileRef}
@@ -105,17 +109,18 @@ export function CategoryDetail({
         </CardHeader>
       </Card>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {docsQuery.isError ? (
+        <QueryErrorState query={docsQuery} />
+      ) : isLoading ? (
+        <LoadingState />
       ) : docs && docs.length > 0 ? (
         <div className="space-y-4">
           {docs.map((d) => (
             <DocumentItem
               key={d.id}
               doc={d}
-              isAdmin={isAdmin}
+              canEdit={canEdit}
+              canDelete={canDelete}
               isOwner={isOwner}
               onChanged={refresh}
             />

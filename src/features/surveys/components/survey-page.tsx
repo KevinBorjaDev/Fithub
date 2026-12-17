@@ -1,3 +1,4 @@
+import { QueryErrorState } from "@/components/query-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,7 +35,8 @@ export function SurveyPage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
 
-  const { data: current, isLoading } = useLatestSurvey(user?.id);
+  const latestQuery = useLatestSurvey(user?.id);
+  const { data: current, isLoading } = latestQuery;
   const { data: history } = useSurveyHistory(user?.id);
 
   // Determine active survey: if current is null, or completed_at set >30 days ago -> need new
@@ -286,7 +288,9 @@ export function SurveyPage() {
         </Card>
       )}
 
-      {isLoading || !surveyId ? (
+      {latestQuery.isError ? (
+        <QueryErrorState query={latestQuery} title="No se pudo cargar la encuesta" />
+      ) : isLoading || !surveyId ? (
         <Card>
           <CardContent className="p-10 text-center text-muted-foreground">
             <Loader2 className="h-6 w-6 animate-spin mx-auto mb-2" />

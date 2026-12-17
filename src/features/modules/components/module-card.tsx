@@ -14,10 +14,10 @@ import { toast } from "sonner";
 
 export function ModuleCard({
   module: m,
-  isAdmin,
+  canEdit,
 }: {
   module: (typeof MODULES)[number];
-  isAdmin: boolean;
+  canEdit: boolean;
 }) {
   const qc = useQueryClient();
   const [editing, setEditing] = useState(false);
@@ -78,6 +78,7 @@ export function ModuleCard({
           {editing ? (
             <div className="space-y-2" onClick={(e) => e.preventDefault()}>
               <Input
+                aria-label="Título del módulo"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
@@ -86,6 +87,7 @@ export function ModuleCard({
                 autoFocus
               />
               <Textarea
+                aria-label="Descripción del módulo"
                 value={desc}
                 onChange={(e) => setDesc(e.target.value)}
                 onClick={(e) => e.stopPropagation()}
@@ -112,7 +114,7 @@ export function ModuleCard({
               <div className="flex items-center justify-between gap-2">
                 <div className="font-semibold text-foreground truncate">{displayTitle}</div>
                 <div className="flex items-center gap-1 shrink-0">
-                  {isAdmin && (
+                  {canEdit && (
                     <button
                       type="button"
                       onClick={startEdit}

@@ -148,6 +148,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      features: {
+        Row: {
+          description: string;
+          is_system: boolean;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          description: string;
+          is_system?: boolean;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        Update: {
+          description?: string;
+          is_system?: boolean;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
       material_categories: {
         Row: {
           created_at: string;
@@ -453,6 +478,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      permissions: {
+        Row: {
+          action: string;
+          description: string;
+          feature: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          description: string;
+          feature: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        Update: {
+          action?: string;
+          description?: string;
+          feature?: string;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "permissions_feature_fkey";
+            columns: ["feature"];
+            isOneToOne: false;
+            referencedRelation: "features";
+            referencedColumns: ["key"];
+          },
+        ];
+      };
       photo_reference: {
         Row: {
           created_at: string;
@@ -671,6 +732,65 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      role_permissions: {
+        Row: {
+          permission: string;
+          role: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          permission: string;
+          role: string;
+        };
+        Update: {
+          permission?: string;
+          role?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_permission_fkey";
+            columns: ["permission"];
+            isOneToOne: false;
+            referencedRelation: "permissions";
+            referencedColumns: ["key"];
+          },
+          {
+            foreignKeyName: "role_permissions_role_fkey";
+            columns: ["role"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["key"];
+          },
+        ];
+      };
+      roles: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          is_system: boolean;
+          key: string;
+          name: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          is_system?: boolean;
+          key: string;
+          name: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          is_system?: boolean;
+          key?: string;
+          name?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
       };
       social_video_categories: {
         Row: {
@@ -991,39 +1111,57 @@ export type Database = {
         Row: {
           created_at: string;
           id: string;
-          role: Database["public"]["Enums"]["app_role"];
+          role: string;
           user_id: string;
         };
         ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
-          role: Database["public"]["Enums"]["app_role"];
+          role: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
           id?: string;
-          role?: Database["public"]["Enums"]["app_role"];
+          role?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_role_fkey";
+            columns: ["role"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["key"];
+          },
+        ];
       };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      has_role: {
-        Args: {
-          _role: Database["public"]["Enums"]["app_role"];
-          _user_id: string;
-        };
+      create_feature: {
+        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Returns: undefined;
+      };
+      has_permission: {
+        Args: { _permission: string; _user_id: string };
         Returns: boolean;
+      };
+      has_role: { Args: { _role: string; _user_id: string }; Returns: boolean };
+      my_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
+      set_feature_actions: {
+        Args: { _actions: string[]; _key: string; _name: string };
+        Returns: undefined;
+      };
+      update_feature: {
+        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Returns: undefined;
       };
     };
     Enums: {
-      app_role: "admin" | "patient";
       document_category:
         | "examenes_laboratorio"
         | "examen_bioimpedancia"
@@ -1154,7 +1292,6 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "patient"],
       document_category: [
         "examenes_laboratorio",
         "examen_bioimpedancia",

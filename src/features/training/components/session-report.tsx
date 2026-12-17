@@ -1,3 +1,4 @@
+import { QueryErrorState } from "@/components/query-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,6 +11,7 @@ import {
   type TrainingPlan,
 } from "@/features/training/api";
 import { trainingKeys, useSessionHistory } from "@/features/training/queries";
+import { useTrainingAccess } from "@/features/training/use-training-access";
 import { LOGO_URL } from "@/lib/assets";
 import { fetchImageAsDataUrl, lastTableEndY } from "@/lib/pdf";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -46,8 +48,10 @@ export function SessionReport({
   weeks: number[];
 }) {
   const qc = useQueryClient();
+  const { canDeleteHistory } = useTrainingAccess(plan);
   const { data: profile } = useProfile(plan.user_id);
-  const { data: history } = useSessionHistory(plan.id);
+  const historyQuery = useSessionHistory(plan.id);
+  const { data: history } = historyQuery;
 
   const deleteEntry = useMutation({
     mutationFn: deleteSessionHistoryEntry,
@@ -360,6 +364,10 @@ export function SessionReport({
     }
   }
 
+  if (historyQuery.isError) {
+    return <QueryErrorState query={historyQuery} title="No se pudo cargar el reporte" />;
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
@@ -571,16 +579,19 @@ export function SessionReport({
                         {new Date(h.completed_at).toLocaleString()}
                       </td>
                       <td className="p-2 text-right">
-                        <Button
-                          size="icon"
-                          variant="ghost"
-                          onClick={() => {
-                            if (confirm("¿Eliminar esta entrada del historial?"))
-                              deleteEntry.mutate(h.id);
-                          }}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
+                        {canDeleteHistory && (
+                          <Button
+                            aria-label="Eliminar sesión del reporte"
+                            size="icon"
+                            variant="ghost"
+                            onClick={() => {
+                              if (confirm("¿Eliminar esta entrada del historial?"))
+                                deleteEntry.mutate(h.id);
+                            }}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        )}
                       </td>
                     </tr>
                   );

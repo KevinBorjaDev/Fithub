@@ -20,7 +20,7 @@ import { Download, FileText, ImageIcon, Loader2, Trash2, Upload } from "lucide-r
 import { useRef, useState } from "react";
 import { toast } from "sonner";
 
-export function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
+export function ReferencePanel({ canEdit, canDelete }: { canEdit: boolean; canDelete: boolean }) {
   const qc = useQueryClient();
   const fileRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
@@ -67,7 +67,7 @@ export function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
   };
 
   if (isLoading) return null;
-  if (!ref && !isAdmin) return null;
+  if (!ref && !canEdit) return null;
 
   return (
     <Card className="border-primary/30">
@@ -77,7 +77,7 @@ export function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
             <ImageIcon className="h-4 w-4 text-primary" />
             <CardTitle className="text-base">Referencia para tus fotos</CardTitle>
           </div>
-          {isAdmin && (
+          {(canEdit || canDelete) && (
             <div className="flex items-center gap-2">
               <input
                 ref={fileRef}
@@ -86,23 +86,26 @@ export function ReferencePanel({ isAdmin }: { isAdmin: boolean }) {
                 accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.ppt,.pptx"
                 onChange={onUpload}
               />
-              <Button
-                size="sm"
-                onClick={() => fileRef.current?.click()}
-                disabled={uploading}
-                style={{ background: "var(--gradient-primary)" }}
-              >
-                {uploading ? (
-                  <Loader2 className="h-3 w-3 mr-2 animate-spin" />
-                ) : (
-                  <Upload className="h-3 w-3 mr-2" />
-                )}
-                {ref ? "Reemplazar" : "Subir referencia"}
-              </Button>
-              {ref && (
+              {canEdit && (
+                <Button
+                  size="sm"
+                  onClick={() => fileRef.current?.click()}
+                  disabled={uploading}
+                  style={{ background: "var(--gradient-primary)" }}
+                >
+                  {uploading ? (
+                    <Loader2 className="h-3 w-3 mr-2 animate-spin" />
+                  ) : (
+                    <Upload className="h-3 w-3 mr-2" />
+                  )}
+                  {ref ? "Reemplazar" : "Subir referencia"}
+                </Button>
+              )}
+              {ref && canDelete && (
                 <AlertDialog>
                   <AlertDialogTrigger asChild>
                     <Button
+                      aria-label="Eliminar referencia"
                       size="icon"
                       variant="ghost"
                       className="text-muted-foreground hover:text-destructive h-8 w-8"

@@ -28,8 +28,6 @@ export async function uploadPlan(input: {
   current: NutritionPlan | null;
 }): Promise<void> {
   const { userId, file, uploadedBy, current } = input;
-  // Se borra el archivo anterior para no dejar PDFs huérfanos en Storage.
-  if (current?.storage_path) await removeFiles(BUCKETS.nutritionPlans, [current.storage_path]);
   const path = `${userId}/plan-${Date.now()}.pdf`;
   await uploadFile(BUCKETS.nutritionPlans, path, file, {
     upsert: true,
@@ -44,7 +42,13 @@ export async function uploadPlan(input: {
   const { error } = current
     ? await supabase.from("nutrition_plans").update(fields).eq("id", current.id)
     : await supabase.from("nutrition_plans").insert({ user_id: userId, ...fields });
-  if (error) throw error;
+  if (error) {
+    await removeFiles(BUCKETS.nutritionPlans, [path]);
+    throw error;
+  }
+  // El archivo anterior se borra al final: si algo falla antes, el paciente conserva su plan.
+  // Además, quien puede editar pero no eliminar solo borra archivos que ya no usa ninguna fila.
+  if (current?.storage_path) await removeFiles(BUCKETS.nutritionPlans, [current.storage_path]);
 }
 
 export async function deletePlan(plan: NutritionPlan): Promise<void> {

@@ -13,7 +13,7 @@ export const Route = createFileRoute("/_authenticated")({
 });
 
 function AuthenticatedLayout() {
-  const { session, loading, signOut, isAdmin } = useAuth();
+  const { session, loading, signOut, isAdmin, can } = useAuth();
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -70,7 +70,7 @@ function AuthenticatedLayout() {
                 <span className="hidden sm:inline">Panel</span>
               </Link>
             </Button>
-            {isAdmin && (
+            {can("patients.view") && (
               <Button variant="ghost" size="sm" asChild>
                 <Link to="/admin">
                   <ShieldCheck className="h-4 w-4" />

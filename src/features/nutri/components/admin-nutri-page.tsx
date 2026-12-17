@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -44,9 +45,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 export function AdminNutriPage() {
-  const { isAdmin, loading, user } = useAuth();
+  const { can, loading, user } = useAuth();
+  const canEdit = can("site.edit");
+  const canDelete = can("site.delete");
   const qc = useQueryClient();
-  const { data: profile } = useNutriProfile();
+  const profileQuery = useNutriProfile();
+  const { data: profile } = profileQuery;
   const { data: photos } = useNutriPhotos();
   const [form, setForm] = useState<NutriProfile | null>(null);
   const [saving, setSaving] = useState(false);
@@ -70,7 +74,7 @@ export function AdminNutriPage() {
 
   if (loading) return <div className="min-h-[40vh]" aria-hidden />;
 
-  if (!isAdmin) {
+  if (!canEdit) {
     return (
       <div className="mx-auto max-w-md px-4 py-16 text-center space-y-4">
         <ShieldAlert className="h-10 w-10 text-primary mx-auto" />
@@ -202,7 +206,24 @@ export function AdminNutriPage() {
     }
   };
 
-  if (!form) return <div className="min-h-[40vh]" aria-hidden />;
+  if (profileQuery.isError) {
+    return (
+      <div className="mx-auto max-w-4xl px-4 py-6">
+        <QueryErrorState query={profileQuery} />
+      </div>
+    );
+  }
+  if (!form) {
+    // `null` = la consulta terminó pero no existe la fila "main" del perfil.
+    return profile === null ? (
+      <div className="mx-auto max-w-4xl px-4 py-10 text-center text-sm text-muted-foreground">
+        No se encontró el perfil del nutricionista. Revisa que la fila &quot;main&quot; exista en la
+        tabla nutri_profile.
+      </div>
+    ) : (
+      <LoadingState className="min-h-[40vh]" />
+    );
+  }
 
   const order = form.section_order.length ? form.section_order : SECTIONS.map((s) => s.id);
 
@@ -302,21 +323,34 @@ export function AdminNutriPage() {
             <div className="space-y-1">
               <Label>Título del panel</Label>
               <Input
+                aria-label="Título del panel"
                 value={form.panel_title}
                 onChange={(e) => set("panel_title", e.target.value)}
               />
             </div>
             <div className="space-y-1">
               <Label>Texto del botón</Label>
-              <Input value={form.cta_label} onChange={(e) => set("cta_label", e.target.value)} />
+              <Input
+                aria-label="Texto del botón"
+                value={form.cta_label}
+                onChange={(e) => set("cta_label", e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>Nombre</Label>
-              <Input value={form.name} onChange={(e) => set("name", e.target.value)} />
+              <Input
+                aria-label="Nombre"
+                value={form.name}
+                onChange={(e) => set("name", e.target.value)}
+              />
             </div>
             <div className="space-y-1">
               <Label>Cargo / profesión</Label>
-              <Input value={form.role_title} onChange={(e) => set("role_title", e.target.value)} />
+              <Input
+                aria-label="Cargo / profesión"
+                value={form.role_title}
+                onChange={(e) => set("role_title", e.target.value)}
+              />
             </div>
           </div>
         </CardContent>
@@ -329,11 +363,13 @@ export function AdminNutriPage() {
         <CardContent className="space-y-5">
           <div className="space-y-2">
             <Input
+              aria-label="Título de ¿Quién soy?"
               value={form.who_title}
               onChange={(e) => set("who_title", e.target.value)}
               placeholder="Título"
             />
             <Textarea
+              aria-label="Texto de ¿Quién soy?"
               rows={8}
               value={form.who_body ?? ""}
               onChange={(e) => set("who_body", e.target.value)}
@@ -342,11 +378,13 @@ export function AdminNutriPage() {
           <Separator />
           <div className="space-y-2">
             <Input
+              aria-label="Título de ¿Por qué Nutrición Deportiva?"
               value={form.why_title}
               onChange={(e) => set("why_title", e.target.value)}
               placeholder="Título"
             />
             <Textarea
+              aria-label="Texto de ¿Por qué Nutrición Deportiva?"
               rows={8}
               value={form.why_body ?? ""}
               onChange={(e) => set("why_body", e.target.value)}
@@ -355,11 +393,13 @@ export function AdminNutriPage() {
           <Separator />
           <div className="space-y-2">
             <Input
+              aria-label="Título del mensaje para el paciente"
               value={form.message_title}
               onChange={(e) => set("message_title", e.target.value)}
               placeholder="Título"
             />
             <Textarea
+              aria-label="Texto del mensaje para el paciente"
               rows={8}
               value={form.message_body ?? ""}
               onChange={(e) => set("message_body", e.target.value)}
@@ -374,6 +414,7 @@ export function AdminNutriPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <Input
+            aria-label="Título de logros académicos"
             value={form.academic_title}
             onChange={(e) => set("academic_title", e.target.value)}
           />
@@ -392,6 +433,7 @@ export function AdminNutriPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <Input
+            aria-label="Título de logros profesionales"
             value={form.professional_title}
             onChange={(e) => set("professional_title", e.target.value)}
           />
@@ -408,6 +450,7 @@ export function AdminNutriPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <Input
+            aria-label="Título de deportistas y pacientes"
             value={form.athletes_title}
             onChange={(e) => set("athletes_title", e.target.value)}
           />
@@ -421,10 +464,12 @@ export function AdminNutriPage() {
         </CardHeader>
         <CardContent className="space-y-3">
           <Input
+            aria-label="Título de logros personales"
             value={form.personal_title}
             onChange={(e) => set("personal_title", e.target.value)}
           />
           <Textarea
+            aria-label="Texto de logros personales"
             rows={4}
             value={form.personal_body ?? ""}
             onChange={(e) => set("personal_body", e.target.value)}
@@ -564,16 +609,18 @@ export function AdminNutriPage() {
                     >
                       <ArrowDown className="h-4 w-4" />
                     </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="text-destructive"
-                      onClick={() => deletePhoto(p.id, p.storage_path)}
-                      aria-label="Eliminar fotografía"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
+                    {canDelete && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="ghost"
+                        className="text-destructive"
+                        onClick={() => deletePhoto(p.id, p.storage_path)}
+                        aria-label="Eliminar fotografía"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>

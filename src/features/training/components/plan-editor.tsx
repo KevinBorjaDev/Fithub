@@ -1,3 +1,4 @@
+import { QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,7 +26,7 @@ import { FileBarChart, Save } from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 
-export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boolean }) {
+export function PlanEditor({ plan, canEdit }: { plan: TrainingPlan; canEdit: boolean }) {
   const qc = useQueryClient();
   const [title, setTitle] = useState(plan.title);
   const [objective, setObjective] = useState(plan.objective ?? "");
@@ -69,9 +70,14 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
     onError: (e: Error) => toast.error(e.message),
   });
 
-  const { data: days } = useTrainingDays(plan.id);
-  const { data: exercises } = useTrainingExercises(plan.id, days);
-  const { data: sets } = useTrainingSets(plan.id, exercises);
+  const daysQuery = useTrainingDays(plan.id);
+  const days = daysQuery.data;
+  const exercisesQuery = useTrainingExercises(plan.id, days);
+  const exercises = exercisesQuery.data;
+  const setsQuery = useTrainingSets(plan.id, exercises);
+  const sets = setsQuery.data;
+  // Si falla cualquiera de las tres, el plan no se puede mostrar ni editar con seguridad.
+  const failedQuery = [daysQuery, exercisesQuery, setsQuery].find((q) => q.isError);
 
   const weeks = Array.from({ length: plan.weeks_count }, (_, i) => i + 1);
 
@@ -86,15 +92,21 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
         <CardContent className="grid gap-4 md:grid-cols-4">
           <div className="md:col-span-2">
             <Label>Título</Label>
-            <Input value={title} onChange={(e) => setTitle(e.target.value)} disabled={!isAdmin} />
+            <Input
+              aria-label="Título"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              disabled={!canEdit}
+            />
           </div>
           <div>
             <Label>Fecha de inicio</Label>
             <Input
+              aria-label="Fecha de inicio"
               type="date"
               value={startDate}
               onChange={(e) => setStartDate(e.target.value)}
-              disabled={!isAdmin}
+              disabled={!canEdit}
             />
           </div>
           <div>
@@ -102,7 +114,7 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
             <Select
               value={String(weeksCount)}
               onValueChange={(v) => setWeeksCount(Number(v))}
-              disabled={!isAdmin}
+              disabled={!canEdit}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -121,7 +133,7 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
             <Select
               value={String(daysPerWeek)}
               onValueChange={(v) => setDaysPerWeek(Number(v))}
-              disabled={!isAdmin}
+              disabled={!canEdit}
             >
               <SelectTrigger>
                 <SelectValue />
@@ -138,13 +150,14 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
           <div className="md:col-span-4">
             <Label>Objetivo del entrenamiento</Label>
             <Textarea
+              aria-label="Objetivo del entrenamiento"
               value={objective}
               onChange={(e) => setObjective(e.target.value)}
-              disabled={!isAdmin}
+              disabled={!canEdit}
               rows={2}
             />
           </div>
-          {isAdmin && (
+          {canEdit && (
             <div className="md:col-span-4">
               <Button onClick={() => saveInfo.mutate()} disabled={saveInfo.isPending}>
                 <Save className="mr-2 h-4 w-4" /> Guardar información
@@ -163,15 +176,19 @@ export function PlanEditor({ plan, isAdmin }: { plan: TrainingPlan; isAdmin: boo
           </TabsTrigger>
         </TabsList>
         <TabsContent value="plan" className="mt-4">
-          <WeekPanel
-            plan={plan}
-            weekNumber={plan.current_week ?? 1}
-            days={(days ?? []).filter((d) => d.week_number === 1)}
-            allDays={days ?? []}
-            exercises={exercises ?? []}
-            sets={sets ?? []}
-            isAdmin={isAdmin}
-          />
+          {failedQuery ? (
+            <QueryErrorState query={failedQuery} title="No se pudo cargar la rutina" />
+          ) : (
+            <WeekPanel
+              plan={plan}
+              weekNumber={plan.current_week ?? 1}
+              days={(days ?? []).filter((d) => d.week_number === 1)}
+              allDays={days ?? []}
+              exercises={exercises ?? []}
+              sets={sets ?? []}
+              canEdit={canEdit}
+            />
+          )}
         </TabsContent>
         <TabsContent value="report" className="mt-4">
           <SessionReport plan={plan} days={days ?? []} exercises={exercises ?? []} weeks={weeks} />

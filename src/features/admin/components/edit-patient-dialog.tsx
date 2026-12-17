@@ -8,11 +8,14 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { patientSchema } from "@/features/admin/patient-schema";
 import { type Profile } from "@/features/profiles/api";
+import { cn } from "@/lib/utils";
+import { firstIssue } from "@/lib/validation";
 import { addDays, format, parseISO } from "date-fns";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
 export function EditPatientDialog({
   patient,
@@ -26,6 +29,16 @@ export function EditPatientDialog({
   saving: boolean;
 }) {
   const [draft, setDraft] = useState<Profile | null>(patient);
+
+  const submit = () => {
+    if (!draft) return;
+    const res = patientSchema.safeParse(draft);
+    if (!res.success) {
+      toast.error(firstIssue(res.error));
+      return;
+    }
+    onSave(draft);
+  };
 
   useEffect(() => {
     setDraft(patient);
@@ -135,7 +148,7 @@ export function EditPatientDialog({
           <Button variant="ghost" onClick={onClose} disabled={saving}>
             Cancelar
           </Button>
-          <Button onClick={() => draft && onSave(draft)} disabled={saving}>
+          <Button onClick={submit} disabled={saving}>
             {saving ? "Guardando…" : "Guardar"}
           </Button>
         </DialogFooter>
@@ -153,10 +166,12 @@ function Field({
   children: React.ReactNode;
   className?: string;
 }) {
+  // <label> envuelve al control para asociarlos sin ids: un clic en el texto enfoca el
+  // campo y los lectores de pantalla lo anuncian.
   return (
-    <div className={className}>
-      <Label className="text-xs text-muted-foreground">{label}</Label>
+    <label className={cn("block", className)}>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
       <div className="mt-1">{children}</div>
-    </div>
+    </label>
   );
 }

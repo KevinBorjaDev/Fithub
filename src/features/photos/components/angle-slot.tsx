@@ -19,7 +19,7 @@ export function AngleSlot({
   angle,
   label,
   photo,
-  isAdmin,
+  canEdit,
   isOwner,
   onChanged,
 }: {
@@ -27,7 +27,7 @@ export function AngleSlot({
   angle: Angle;
   label: string;
   photo: Photo | null;
-  isAdmin: boolean;
+  canEdit: boolean;
   isOwner: boolean;
   onChanged: () => void;
 }) {
@@ -166,6 +166,7 @@ export function AngleSlot({
             Comentario del paciente
           </label>
           <Textarea
+            aria-label="Comentario del paciente"
             value={patientComment}
             onChange={(e) => setPatientComment(e.target.value)}
             placeholder={
@@ -196,15 +197,16 @@ export function AngleSlot({
             Comentario del nutricionista
           </label>
           <Textarea
+            aria-label="Comentario del nutricionista"
             value={nutriComment}
             onChange={(e) => setNutriComment(e.target.value)}
             placeholder={
-              isAdmin ? "Observaciones profesionales…" : "Aún sin comentario del nutricionista"
+              canEdit ? "Observaciones profesionales…" : "Aún sin comentario del nutricionista"
             }
             rows={3}
-            disabled={!isAdmin || !photo}
+            disabled={!canEdit || !photo}
           />
-          {isAdmin && (
+          {canEdit && (
             <Button
               size="sm"
               variant="secondary"

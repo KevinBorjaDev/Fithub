@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,12 +42,20 @@ import { toast } from "sonner";
 const routeApi = getRouteApi("/_authenticated/measurements");
 
 export function MeasurementsPage() {
-  const { user, isAdmin } = useAuth();
+  const { user, can } = useAuth();
+  const canView = can("measurements.view");
+  const canEditReferences = can("measurements.edit");
+  const canDeleteReferences = can("measurements.delete");
   const qc = useQueryClient();
   const { patient: patientParam } = routeApi.useSearch();
-  const targetUserId = isAdmin && patientParam ? patientParam : (user?.id ?? null);
+  const targetUserId = canView && patientParam ? patientParam : (user?.id ?? null);
+  // Cada paciente gestiona sus propias medidas; el personal, según sus permisos.
+  const isOwner = targetUserId === user?.id;
+  const canEditRows = isOwner || canEditReferences;
+  const canDeleteRows = isOwner || canDeleteReferences;
 
-  const { data: rows = [], isLoading } = useMeasurements(targetUserId);
+  const rowsQuery = useMeasurements(targetUserId);
+  const { data: rows = [], isLoading } = rowsQuery;
 
   const { data: profile } = useProfile(targetUserId);
 
@@ -115,24 +124,26 @@ export function MeasurementsPage() {
 
         <TabsContent value="medidas" className="mt-6 space-y-6">
           <div className="flex justify-end">
-            <Button onClick={() => createMut.mutate()} disabled={createMut.isPending}>
-              {createMut.isPending ? (
-                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Plus className="mr-2 h-4 w-4" />
-              )}
-              Nuevo registro
-            </Button>
+            {canEditRows && (
+              <Button onClick={() => createMut.mutate()} disabled={createMut.isPending}>
+                {createMut.isPending ? (
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                ) : (
+                  <Plus className="mr-2 h-4 w-4" />
+                )}
+                Nuevo registro
+              </Button>
+            )}
           </div>
 
-          {isLoading ? (
-            <div className="flex justify-center py-10">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
+          {rowsQuery.isError ? (
+            <QueryErrorState query={rowsQuery} />
+          ) : isLoading ? (
+            <LoadingState />
           ) : rows.length === 0 ? (
             <Card>
               <CardContent className="py-10 text-center text-muted-foreground">
-                Aún no hay registros. Crea el primero.
+                Aún no hay registros.{canEditRows && " Crea el primero."}
               </CardContent>
             </Card>
           ) : (
@@ -165,32 +176,34 @@ export function MeasurementsPage() {
                           </Badge>
                         )}
                       </div>
-                      <AlertDialog>
-                        <AlertDialogTrigger asChild>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            aria-label="Eliminar medición"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <Trash2 className="h-4 w-4 text-destructive" />
-                          </Button>
-                        </AlertDialogTrigger>
-                        <AlertDialogContent onClick={(e) => e.stopPropagation()}>
-                          <AlertDialogHeader>
-                            <AlertDialogTitle>¿Eliminar este registro?</AlertDialogTitle>
-                            <AlertDialogDescription>
-                              Esta acción no se puede deshacer.
-                            </AlertDialogDescription>
-                          </AlertDialogHeader>
-                          <AlertDialogFooter>
-                            <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                            <AlertDialogAction onClick={() => deleteMut.mutate(r.id)}>
-                              Eliminar
-                            </AlertDialogAction>
-                          </AlertDialogFooter>
-                        </AlertDialogContent>
-                      </AlertDialog>
+                      {canDeleteRows && (
+                        <AlertDialog>
+                          <AlertDialogTrigger asChild>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              aria-label="Eliminar medición"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <Trash2 className="h-4 w-4 text-destructive" />
+                            </Button>
+                          </AlertDialogTrigger>
+                          <AlertDialogContent onClick={(e) => e.stopPropagation()}>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>¿Eliminar este registro?</AlertDialogTitle>
+                              <AlertDialogDescription>
+                                Esta acción no se puede deshacer.
+                              </AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>Cancelar</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => deleteMut.mutate(r.id)}>
+                                Eliminar
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+                      )}
                     </CardContent>
                   </Card>
                 );
@@ -202,7 +215,9 @@ export function MeasurementsPage() {
             <MeasurementEditor
               key={openRow.id}
               row={openRow}
-              isAdmin={isAdmin}
+              canEdit={canEditRows}
+              canEditReferences={canEditReferences}
+              canDeleteReferences={canDeleteReferences}
               targetUserId={targetUserId!}
             />
           )}

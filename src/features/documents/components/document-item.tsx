@@ -31,16 +31,18 @@ type DocRow = PatientDocument;
 
 export function DocumentItem({
   doc,
-  isAdmin,
+  canEdit,
+  canDelete,
   isOwner,
   onChanged,
 }: {
   doc: DocRow;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   isOwner: boolean;
   onChanged: () => void;
 }) {
-  const canEditDate = isOwner || isAdmin;
+  const canEditDate = isOwner || canEdit;
   const [editingDate, setEditingDate] = useState(false);
   const [newDate, setNewDate] = useState(doc.document_date);
   const [savingDate, setSavingDate] = useState(false);
@@ -139,6 +141,7 @@ export function DocumentItem({
                 {editingDate ? (
                   <div className="flex flex-wrap items-center gap-2">
                     <Input
+                      aria-label="Nueva fecha"
                       type="date"
                       value={newDate}
                       onChange={(e) => setNewDate(e.target.value)}
@@ -187,10 +190,11 @@ export function DocumentItem({
             <Button size="sm" variant="outline" onClick={download}>
               <Download className="h-3 w-3 mr-2" /> Descargar
             </Button>
-            {(isOwner || isAdmin) && (
+            {(isOwner || canDelete) && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
+                    aria-label="Eliminar documento"
                     variant="ghost"
                     size="icon"
                     className="text-muted-foreground hover:text-destructive"
@@ -221,6 +225,7 @@ export function DocumentItem({
               Comentario del paciente
             </label>
             <Textarea
+              aria-label="Comentario del paciente"
               value={patientComment}
               onChange={(e) => setPatientComment(e.target.value)}
               placeholder={isOwner ? "Escribe aquí…" : "Sin comentario del paciente."}
@@ -248,13 +253,14 @@ export function DocumentItem({
               Comentario del nutricionista
             </label>
             <Textarea
+              aria-label="Comentario del nutricionista"
               value={nutriComment}
               onChange={(e) => setNutriComment(e.target.value)}
-              placeholder={isAdmin ? "Escribe aquí…" : "Sin comentario del nutricionista."}
-              disabled={!isAdmin || savingNutri}
+              placeholder={canEdit ? "Escribe aquí…" : "Sin comentario del nutricionista."}
+              disabled={!canEdit || savingNutri}
               rows={3}
             />
-            {isAdmin && (
+            {canEdit && (
               <Button
                 size="sm"
                 variant="outline"

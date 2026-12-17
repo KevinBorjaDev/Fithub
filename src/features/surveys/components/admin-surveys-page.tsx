@@ -1,8 +1,9 @@
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import { QueryErrorState } from "@/components/query-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { useProfiles } from "@/features/profiles/queries";
 import {
   PatientRow,
@@ -18,7 +19,8 @@ import { ArrowLeft, CalendarDays, ClipboardList, Search } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 export function AdminSurveysPage() {
-  const { isAdmin, loading } = useAuth();
+  const { can, loading } = useAuth();
+  const canView = can("surveys.view");
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
   const [openSurvey, setOpenSurvey] = useState<{ patient: PatientRow; survey: SurveyRow } | null>(
@@ -26,11 +28,14 @@ export function AdminSurveysPage() {
   );
 
   useEffect(() => {
-    if (!loading && !isAdmin) navigate({ to: "/dashboard", replace: true });
-  }, [loading, isAdmin, navigate]);
+    if (!loading && !canView) navigate({ to: "/dashboard", replace: true });
+  }, [loading, canView, navigate]);
 
-  const { data: patients } = useProfiles({ enabled: isAdmin });
-  const { data: surveys } = useAllCompletedSurveys({ enabled: isAdmin });
+  const patientsQuery = useProfiles({ enabled: canView });
+  const surveysQuery = useAllCompletedSurveys({ enabled: canView });
+  const { data: patients } = patientsQuery;
+  const { data: surveys } = surveysQuery;
+  const failedQuery = [patientsQuery, surveysQuery].find((q) => q.isError);
 
   const byUser = useMemo(() => {
     const m = new Map<string, SurveyRow[]>();
@@ -62,7 +67,7 @@ export function AdminSurveysPage() {
       </div>
     );
   }
-  if (!isAdmin) return null;
+  if (!canView) return null;
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10 space-y-6">
@@ -94,6 +99,13 @@ export function AdminSurveysPage() {
           </div>
         </CardHeader>
         <CardContent>
+          {failedQuery && (
+            <QueryErrorState
+              query={failedQuery}
+              title="No se pudieron cargar las encuestas"
+              className="mb-4"
+            />
+          )}
           <div className="relative w-full sm:w-80 mb-4">
             <Search className="h-4 w-4 absolute left-2 top-2.5 text-muted-foreground" />
             <Input
@@ -112,12 +124,7 @@ export function AdminSurveysPage() {
                 return (
                   <div key={p.id} className="py-4 flex flex-col sm:flex-row sm:items-center gap-3">
                     <div className="flex items-center gap-3 flex-1 min-w-0">
-                      <Avatar className="h-10 w-10">
-                        <AvatarImage src={p.avatar_url ?? undefined} />
-                        <AvatarFallback>
-                          {(p.full_name ?? p.email ?? "?").slice(0, 2).toUpperCase()}
-                        </AvatarFallback>
-                      </Avatar>
+                      <ProfileAvatar profile={p} />
                       <div className="min-w-0">
                         <div className="font-medium truncate">{p.full_name ?? "Sin nombre"}</div>
                         <div className="text-xs text-muted-foreground truncate">{p.email}</div>

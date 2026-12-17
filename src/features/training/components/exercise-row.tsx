@@ -18,6 +18,7 @@ import {
 } from "@/features/training/api";
 import { EXERCISE_CATALOG, MUSCLE_GROUPS } from "@/features/training/constants";
 import { trainingKeys } from "@/features/training/queries";
+import { useTrainingAccess } from "@/features/training/use-training-access";
 import { useDebouncedEffect } from "@/hooks/use-debounced-effect";
 import { errorMessage } from "@/lib/errors";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -29,19 +30,20 @@ export function ExcelExerciseRow({
   plan,
   exercise,
   sets,
-  isAdmin,
+  canEdit,
 }: {
   plan: TrainingPlan;
   exercise: TrainingExercise;
   sets: TrainingSet[];
-  isAdmin: boolean;
+  canEdit: boolean;
 }) {
   const qc = useQueryClient();
+  const { canDelete, canLog } = useTrainingAccess(plan);
   // El padre monta esta fila con key={exercise.id}: un ejercicio distinto remonta el estado.
   const [local, setLocal] = useState(exercise);
 
   useDebouncedEffect(() => {
-    if (!isAdmin) return;
+    if (!canEdit) return;
     const changed =
       local.order_num !== exercise.order_num ||
       (local.muscle_group ?? "") !== (exercise.muscle_group ?? "") ||
@@ -106,8 +108,9 @@ export function ExcelExerciseRow({
   return (
     <tr className="border-t hover:bg-muted/30">
       <td className="border p-1 text-center">
-        {isAdmin ? (
+        {canEdit ? (
           <Input
+            aria-label="Orden"
             type="number"
             className="h-8 w-12 text-xs text-center"
             value={local.order_num}
@@ -118,12 +121,12 @@ export function ExcelExerciseRow({
         )}
       </td>
       <td className="border p-1 min-w-[150px]">
-        {isAdmin ? (
+        {canEdit ? (
           <Select
             value={local.muscle_group ?? ""}
             onValueChange={(v) => setLocal({ ...local, muscle_group: v, exercise_name: "" })}
           >
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger aria-label="Grupo muscular" className="h-8 text-xs">
               <SelectValue placeholder="—" />
             </SelectTrigger>
             <SelectContent>
@@ -139,7 +142,7 @@ export function ExcelExerciseRow({
         )}
       </td>
       <td className="border p-1 min-w-[220px]">
-        {isAdmin ? (
+        {canEdit ? (
           <div className="space-y-1">
             <Select
               value={isCustom ? "__custom__" : local.exercise_name}
@@ -150,7 +153,7 @@ export function ExcelExerciseRow({
               }
               disabled={!local.muscle_group}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger aria-label="Ejercicio" className="h-8 text-xs">
                 <SelectValue
                   placeholder={local.muscle_group ? "Elegir ejercicio" : "Elige grupo primero"}
                 />
@@ -166,6 +169,7 @@ export function ExcelExerciseRow({
             </Select>
             {isCustom && (
               <Input
+                aria-label="Nombre del ejercicio"
                 className="h-7 text-xs"
                 value={local.exercise_name}
                 onChange={(e) => setLocal({ ...local, exercise_name: e.target.value })}
@@ -178,19 +182,21 @@ export function ExcelExerciseRow({
       </td>
       <td className="border p-1 min-w-[160px]">
         <Input
+          aria-label="Comentario"
           className="h-8 text-xs"
           value={local.comment ?? ""}
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) => setLocal({ ...local, comment: e.target.value })}
         />
       </td>
       <td className="border p-1 min-w-[160px]">
         <div className="flex gap-1">
           <Input
+            aria-label="Enlace del ejercicio"
             className="h-8 text-xs flex-1"
             placeholder="https://..."
             value={local.video_url ?? ""}
-            disabled={!isAdmin}
+            disabled={!canEdit}
             onChange={(e) => setLocal({ ...local, video_url: e.target.value })}
           />
           {exercise.video_url && (
@@ -207,37 +213,41 @@ export function ExcelExerciseRow({
       </td>
       <td className="border p-1">
         <Input
+          aria-label="Series"
           type="number"
           className="h-8 w-14 text-xs text-center"
           value={local.programmed_sets}
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) => setLocal({ ...local, programmed_sets: Number(e.target.value) })}
         />
       </td>
       <td className="border p-1">
         <Input
+          aria-label="Repeticiones"
           className="h-8 w-16 text-xs text-center"
           value={local.programmed_reps ?? ""}
           placeholder="8-10"
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) => setLocal({ ...local, programmed_reps: e.target.value })}
         />
       </td>
       <td className="border p-1">
         <Input
+          aria-label="Series de aproximación"
           type="number"
           className="h-8 w-14 text-xs text-center"
           value={local.warmup_sets}
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) => setLocal({ ...local, warmup_sets: Number(e.target.value) })}
         />
       </td>
       <td className="border p-1">
         <Input
+          aria-label="Descanso en segundos"
           type="number"
           className="h-8 w-16 text-xs text-center"
           value={local.rest_seconds ?? ""}
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) =>
             setLocal({ ...local, rest_seconds: e.target.value ? Number(e.target.value) : null })
           }
@@ -250,7 +260,8 @@ export function ExcelExerciseRow({
           exerciseId={exercise.id}
           setNumber={n}
           set={setBy.get(n)}
-          isAdmin={isAdmin}
+          canEdit={canEdit}
+          canLog={canLog}
         />
       ))}
       <td className="border p-1 text-center tabular-nums bg-yellow-400/20 font-semibold">
@@ -258,16 +269,19 @@ export function ExcelExerciseRow({
       </td>
       <td className="border p-1 min-w-[200px]">
         <Textarea
+          aria-label="Comentarios del paciente"
           rows={2}
           className="text-xs min-h-[40px]"
           value={local.patient_comment ?? ""}
           placeholder="Sensación, dolor, técnica…"
+          disabled={!canLog}
           onChange={(e) => setLocal({ ...local, patient_comment: e.target.value })}
         />
       </td>
-      {isAdmin && (
+      {canDelete && (
         <td className="border p-1 text-center">
           <Button
+            aria-label="Eliminar ejercicio"
             size="icon"
             variant="ghost"
             className="h-7 w-7"
@@ -288,13 +302,15 @@ function ExcelSetCells({
   exerciseId,
   setNumber,
   set,
-  isAdmin,
+  canEdit,
+  canLog,
 }: {
   planId: string;
   exerciseId: string;
   setNumber: number;
   set: TrainingSet | undefined;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canLog: boolean;
 }) {
   const qc = useQueryClient();
   const [weight, setWeight] = useState<string>(set?.weight?.toString() ?? "");
@@ -316,7 +332,7 @@ function ExcelSetCells({
       weight: weight === "" ? null : Number(weight),
       reps: reps === "" ? null : Number(reps),
     };
-    if (isAdmin) patch.rir = rir === "" ? null : rir;
+    if (canEdit) patch.rir = rir === "" ? null : rir;
     try {
       await saveTrainingSet({
         existingId: set?.id ?? null,
@@ -339,18 +355,22 @@ function ExcelSetCells({
     : incomplete
       ? "border p-0.5 bg-rose-500/15"
       : "border p-0.5";
-  const lockPatient = !isAdmin && !programmed;
+  const notProgrammed = !canEdit && !programmed;
+  const lockPatient = !canLog || notProgrammed;
 
   return (
     <>
       <td className={cellClass}>
         <Input
+          aria-label={`Peso, serie ${setNumber}`}
           type="number"
           step="0.5"
           className="h-8 w-16 text-xs text-center"
           value={weight}
           disabled={lockPatient}
-          title={lockPatient ? "El nutricionista aún no ha programado esta serie (RIR)" : undefined}
+          title={
+            notProgrammed ? "El nutricionista aún no ha programado esta serie (RIR)" : undefined
+          }
           onChange={(e) => {
             setWeight(e.target.value);
             setDirty(true);
@@ -360,11 +380,14 @@ function ExcelSetCells({
       </td>
       <td className={cellClass}>
         <Input
+          aria-label={`Repeticiones, serie ${setNumber}`}
           type="number"
           className="h-8 w-14 text-xs text-center"
           value={reps}
           disabled={lockPatient}
-          title={lockPatient ? "El nutricionista aún no ha programado esta serie (RIR)" : undefined}
+          title={
+            notProgrammed ? "El nutricionista aún no ha programado esta serie (RIR)" : undefined
+          }
           onChange={(e) => {
             setReps(e.target.value);
             setDirty(true);
@@ -374,10 +397,11 @@ function ExcelSetCells({
       </td>
       <td className={cellClass}>
         <Input
+          aria-label={`RIR, serie ${setNumber}`}
           className="h-8 w-14 text-xs text-center"
           placeholder="0-5,F,P"
           value={rir}
-          disabled={!isAdmin}
+          disabled={!canEdit}
           onChange={(e) => {
             const v = e.target.value.toUpperCase();
             if (v === "" || v === "F" || v === "P" || /^\d+$/.test(v)) {

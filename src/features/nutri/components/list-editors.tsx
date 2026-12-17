@@ -93,6 +93,7 @@ export function ListEditor({
       {items.map((it, i) => (
         <div key={i} className="flex items-center gap-2">
           <Input
+            aria-label={`Elemento ${i + 1}`}
             value={it}
             onChange={(e) => onChange(items.map((v, idx) => (idx === i ? e.target.value : v)))}
           />

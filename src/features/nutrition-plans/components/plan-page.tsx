@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,7 +46,10 @@ import { toast } from "sonner";
 const routeApi = getRouteApi("/_authenticated/plan");
 
 export function PlanPage() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, can, loading } = useAuth();
+  const canView = can("nutrition_plans.view");
+  const canEdit = can("nutrition_plans.edit");
+  const canDelete = can("nutrition_plans.delete");
   const qc = useQueryClient();
   const { patient: patientParam } = routeApi.useSearch();
   const [selectedPatientId, setSelectedPatientId] = useState<string | null>(patientParam ?? null);
@@ -53,21 +57,22 @@ export function PlanPage() {
     if (patientParam) setSelectedPatientId(patientParam);
   }, [patientParam]);
 
-  const targetUserId = isAdmin ? selectedPatientId : (user?.id ?? null);
+  const targetUserId = canView ? selectedPatientId : (user?.id ?? null);
 
   // Admin: list of patients
-  const { data: patients } = useProfiles({ enabled: isAdmin });
+  const { data: patients } = useProfiles({ enabled: canView });
 
   // Auto-select own profile for patients; for admins keep manual selection
   useEffect(() => {
-    if (!isAdmin && user?.id) setSelectedPatientId(user.id);
-  }, [isAdmin, user?.id]);
+    if (!canView && user?.id) setSelectedPatientId(user.id);
+  }, [canView, user?.id]);
 
   // Target profile (dates)
   const { data: profile } = useProfile(targetUserId);
 
   // Current plan (latest)
-  const { data: plan, isLoading: planLoading } = useCurrentPlan(targetUserId);
+  const planQuery = useCurrentPlan(targetUserId);
+  const { data: plan, isLoading: planLoading } = planQuery;
 
   // Signed URL for the PDF (for embed + download)
   const { data: signedUrl } = useSignedUrl(BUCKETS.nutritionPlans, plan?.storage_path);
@@ -149,11 +154,7 @@ export function PlanPage() {
   );
 
   if (loading) {
-    return (
-      <div className="flex justify-center py-16">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <LoadingState />;
   }
 
   return (
@@ -170,13 +171,13 @@ export function PlanPage() {
             <Salad className="h-7 w-7 text-primary" /> Plan nutricional
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            {isAdmin
+            {canEdit
               ? "Sube o reemplaza el plan nutricional actual del paciente."
               : "Consulta tu plan nutricional actualizado."}
           </p>
         </div>
 
-        {isAdmin && (
+        {canView && (
           <div className="min-w-[260px] space-y-1.5">
             <Label className="text-xs uppercase tracking-wider text-muted-foreground">
               Paciente
@@ -215,7 +216,7 @@ export function PlanPage() {
                 Programa nutricional
               </div>
               <div className="text-sm text-foreground">
-                {isAdmin && profile?.full_name && (
+                {canView && profile?.full_name && (
                   <span className="mr-3 font-medium">{profile.full_name}</span>
                 )}
                 <span className="text-muted-foreground">Inicio: </span>
@@ -239,7 +240,7 @@ export function PlanPage() {
       </Card>
 
       {/* Admin controls */}
-      {isAdmin && targetUserId && (
+      {(canEdit || canDelete) && targetUserId && (
         <div className="mb-4 flex flex-wrap items-center gap-2">
           <input
             ref={fileInputRef}
@@ -248,18 +249,20 @@ export function PlanPage() {
             className="hidden"
             onChange={handleUpload}
           />
-          <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
-            {uploading ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Upload className="mr-2 h-4 w-4" />
-            )}
-            {plan ? "Reemplazar plan (PDF)" : "Subir plan (PDF)"}
-          </Button>
-          {plan && (
+          {canEdit && (
+            <Button onClick={() => fileInputRef.current?.click()} disabled={uploading}>
+              {uploading ? (
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+              ) : (
+                <Upload className="mr-2 h-4 w-4" />
+              )}
+              {plan ? "Reemplazar plan (PDF)" : "Subir plan (PDF)"}
+            </Button>
+          )}
+          {plan && canDelete && (
             <AlertDialog>
               <AlertDialogTrigger asChild>
-                <Button variant="outline" size="icon">
+                <Button aria-label="Eliminar plan" variant="outline" size="icon">
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </AlertDialogTrigger>
@@ -287,14 +290,14 @@ export function PlanPage() {
             Selecciona un paciente para ver o subir su plan nutricional.
           </CardContent>
         </Card>
+      ) : planQuery.isError ? (
+        <QueryErrorState query={planQuery} />
       ) : planLoading ? (
-        <div className="flex justify-center py-16">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+        <LoadingState />
       ) : !plan ? (
         <Card>
           <CardContent className="py-16 text-center text-muted-foreground">
-            {isAdmin
+            {canView
               ? "Este paciente aún no tiene un plan nutricional cargado."
               : "Tu nutricionista aún no ha subido tu plan nutricional. Vuelve pronto."}
           </CardContent>

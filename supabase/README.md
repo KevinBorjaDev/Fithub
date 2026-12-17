@@ -1,7 +1,7 @@
 # Backend (Supabase)
 
 El backend de FitHub **es** Supabase: Postgres + PostgREST + Storage + Auth.
-No hay servidor propio ni API intermedia. La app web y (a futuro) la móvil
+No hay servidor propio ni API intermedia, salvo una Edge Function (`functions/create-user`). La app web y (a futuro) la móvil
 hablan directo contra Supabase, y toda la autorización vive en las policies
 de RLS que están en `migrations/`.
 
@@ -9,7 +9,8 @@ de RLS que están en `migrations/`.
 
 ```bash
 npx supabase link --project-ref <PROJECT_REF>
-npx supabase db push
+npx supabase db push --remote
+npx supabase functions deploy create-user --use-api
 ```
 
 Eso aplica todas las migraciones: tablas, enums, funciones, las policies de
@@ -46,14 +47,17 @@ de recuperación de contraseña (la app tiene una ruta `/reset-password`).
 
 ### 2. Primer usuario administrador
 
-Los roles viven en `public.user_roles` con el enum `app_role` (`admin` /
-`patient`). El primer admin se crea a mano: registrar el usuario desde la app
-y luego insertar su fila.
+El primer admin se crea a mano: registrar el usuario desde la app (queda con el rol
+`patient`) y luego cambiarle el rol a `admin` desde el SQL Editor:
 
 ```sql
 insert into public.user_roles (user_id, role)
-values ('<UUID del usuario>', 'admin');
+select id, 'admin' from auth.users where email = 'correo@del-admin.com'
+on conflict (user_id) do update set role = excluded.role;
 ```
+
+A partir de ahí, el admin gestiona el resto de roles desde la app, en
+_Admin → Administrar usuarios_ (`/admin-users`).
 
 ### 3. Variables de entorno
 
@@ -77,6 +81,54 @@ Ocho buckets, todos **privados**. El acceso se resuelve con signed URLs
 | `program-resources`      | Material del programa                    | 50 MB  |
 
 No pasarlos a públicos: contienen fotos de pacientes y estudios médicos.
+
+## Roles y permisos
+
+RBAC: **usuario → un rol → permisos**, y cada permiso es una **funcionalidad × acción**
+(`training.edit`). Migraciones `20261208210000_roles_permissions.sql`,
+`20261216224500_single_role_per_user.sql`, `20261216233000_rbac_features.sql` y
+`20261217040000_custom_features.sql`.
+
+| Tabla              | Qué guarda                                                                          |
+| ------------------ | ----------------------------------------------------------------------------------- |
+| `features`         | Funcionalidades: las de sistema (`training`, …) y las que crea el admin.            |
+| `permissions`      | Las acciones que existen en cada funcionalidad: `view`, `edit`, `delete`.           |
+| `roles`            | Roles del consultorio. `admin` y `patient` son de sistema; el admin crea los demás. |
+| `role_permissions` | Qué permisos incluye cada rol.                                                      |
+| `user_roles`       | Qué rol tiene cada usuario (uno solo: `UNIQUE (user_id)`).                          |
+
+- Las políticas RLS preguntan `has_permission(auth.uid(), 'x.y')`, nunca por un rol.
+- `x.edit` incluye crear y subir. `x.delete` es independiente de `x.edit`. Cualquiera de las
+  dos incluye `x.view`.
+- `patients` no tiene `delete` (la app no borra pacientes) y `surveys` solo tiene `view`.
+  `library` y `site` no tienen `view`: los ve cualquier usuario con sesión.
+- `admin` tiene todos los permisos sin asignárselos y es el **único** que gestiona usuarios y
+  roles (no es un permiso asignable, para que nadie pueda escalar sus propios privilegios).
+- Cada usuario tiene **un solo rol**: nadie es admin y paciente a la vez. Asignar un rol
+  reemplaza al anterior.
+- Lo que cada paciente ve y gestiona de sí mismo lo dan las políticas de dueño
+  (`auth.uid() = user_id`), no los roles.
+- **Archivos:** reemplazar uno borra el anterior. Por eso `x.edit` puede borrar de Storage los
+  archivos que ya no usa ninguna fila; borrar uno en uso pide `x.delete`. Al reemplazar, primero
+  se actualiza la fila y después se borra el archivo viejo.
+- El frontend lee los permisos efectivos con `my_permissions()` y decide con `can(...)`.
+
+**Agregar una funcionalidad:** el admin la crea en _Administrar usuarios → Funcionalidades_ y le
+da acceso en _Roles_. Eso solo define quién podrá usarla: aparece como "Módulo sin desarrollar"
+hasta que el código la use. Para desarrollarla:
+
+1. Una migración con las tablas del módulo, cuyas políticas pregunten
+   `has_permission(auth.uid(), '<clave>.<acción>')`. Si debe existir en todos los clientes, la
+   misma migración la inserta en `features` (con `is_system = true`) y en `permissions`, con
+   `ON CONFLICT` por si el admin ya la había creado.
+2. Agregar sus claves a `src/features/auth/permissions.ts` y usar `can(...)` en las pantallas.
+
+### Crear usuarios del equipo
+
+El admin los crea en _Administrar usuarios → Usuarios → Crear usuario_, con una contraseña
+provisional. Lo hace la Edge Function `create-user`, porque crear cuentas ajenas necesita la
+clave de servicio. La función comprueba que quien llama sea `admin`, rechaza el rol `patient` y,
+si no puede asignar el rol, borra la cuenta. Los pacientes se registran solos.
 
 ## Notas de operación
 

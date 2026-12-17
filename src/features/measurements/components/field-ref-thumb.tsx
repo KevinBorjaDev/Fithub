@@ -16,12 +16,14 @@ const REF_MAX_MB_M = 5;
 export function FieldRefThumb({
   fieldKey,
   label,
-  isAdmin,
+  canEditReferences,
+  canDeleteReferences,
   refMap,
 }: {
   fieldKey: string;
   label: string;
-  isAdmin: boolean;
+  canEditReferences: boolean;
+  canDeleteReferences: boolean;
   refMap: Map<string, MeasurementRef> | undefined;
 }) {
   const qc = useQueryClient();
@@ -66,7 +68,7 @@ export function FieldRefThumb({
     }
   };
 
-  if (!ref && !isAdmin) return null;
+  if (!ref && !canEditReferences) return null;
 
   return (
     <div className="mb-1.5 flex items-start gap-2">
@@ -81,7 +83,7 @@ export function FieldRefThumb({
           </div>
         )}
       </div>
-      {isAdmin && (
+      {(canEditReferences || canDeleteReferences) && (
         <div className="flex flex-col gap-1">
           <input
             ref={fileRef}
@@ -90,22 +92,24 @@ export function FieldRefThumb({
             className="hidden"
             onChange={onUpload}
           />
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-7 px-2 text-xs"
-            onClick={() => fileRef.current?.click()}
-            disabled={uploading}
-          >
-            {uploading ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
-            ) : (
-              <Upload className="h-3 w-3" />
-            )}
-            <span className="ml-1">{ref ? "Cambiar" : "Subir"}</span>
-          </Button>
-          {ref && (
+          {canEditReferences && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-7 px-2 text-xs"
+              onClick={() => fileRef.current?.click()}
+              disabled={uploading}
+            >
+              {uploading ? (
+                <Loader2 className="h-3 w-3 animate-spin" />
+              ) : (
+                <Upload className="h-3 w-3" />
+              )}
+              <span className="ml-1">{ref ? "Cambiar" : "Subir"}</span>
+            </Button>
+          )}
+          {ref && canDeleteReferences && (
             <Button
               type="button"
               size="sm"

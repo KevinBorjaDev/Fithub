@@ -118,7 +118,8 @@ function PhotoStrip({ photos, urls }: { photos: NutriPhoto[]; urls: Record<strin
 }
 
 export function KnowYourNutri() {
-  const { isAdmin } = useAuth();
+  const { can } = useAuth();
+  const canEdit = can("site.edit");
   const { data: profile } = useNutriProfile();
   const { data: photos } = useNutriPhotos();
   const [open, setOpen] = useState(false);
@@ -132,7 +133,7 @@ export function KnowYourNutri() {
   const urlMap = urls ?? {};
 
   if (!profile) return null;
-  if (!profile.is_visible && !isAdmin) return null;
+  if (!profile.is_visible && !canEdit) return null;
 
   const initials = profile.name
     .replace(/^Lic\.?\s*/i, "")
@@ -234,7 +235,7 @@ export function KnowYourNutri() {
           <div className="flex-1 min-w-0 text-center sm:text-left">
             <div className="flex items-center gap-2 justify-center sm:justify-start">
               <h2 className="text-base font-semibold text-foreground">{profile.panel_title}</h2>
-              {!profile.is_visible && isAdmin && (
+              {!profile.is_visible && canEdit && (
                 <Badge variant="outline" className="text-[10px]">
                   Oculto para pacientes
                 </Badge>
@@ -268,7 +269,7 @@ export function KnowYourNutri() {
                 </DialogContent>
               </Dialog>
 
-              {isAdmin && (
+              {canEdit && (
                 <Button size="sm" variant="outline" asChild>
                   <Link to="/admin-nutri">
                     <Pencil className="h-4 w-4 mr-2" />

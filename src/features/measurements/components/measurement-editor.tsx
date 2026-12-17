@@ -34,11 +34,16 @@ import { toast } from "sonner";
 
 export function MeasurementEditor({
   row,
-  isAdmin,
+  canEdit,
+  canEditReferences,
+  canDeleteReferences,
   targetUserId,
 }: {
   row: Row;
-  isAdmin: boolean;
+  /** Modificar este registro (el propio paciente o quien puede editar mediciones). */
+  canEdit: boolean;
+  canEditReferences: boolean;
+  canDeleteReferences: boolean;
   targetUserId: string;
 }) {
   const qc = useQueryClient();
@@ -90,6 +95,7 @@ export function MeasurementEditor({
           {editingDate ? (
             <>
               <Input
+                aria-label="Nueva fecha"
                 type="date"
                 value={newDate}
                 onChange={(e) => setNewDate(e.target.value)}
@@ -100,6 +106,7 @@ export function MeasurementEditor({
                 Guardar
               </Button>
               <Button
+                aria-label="Cancelar cambio de fecha"
                 size="sm"
                 variant="ghost"
                 onClick={() => {
@@ -113,20 +120,24 @@ export function MeasurementEditor({
           ) : (
             <>
               <CardTitle className="text-lg">{formatDateShort(draft.measurement_date)}</CardTitle>
-              <Button size="sm" variant="ghost" onClick={() => setEditingDate(true)}>
-                <Pencil className="h-4 w-4" /> Cambiar fecha
-              </Button>
+              {canEdit && (
+                <Button size="sm" variant="ghost" onClick={() => setEditingDate(true)}>
+                  <Pencil className="h-4 w-4" /> Cambiar fecha
+                </Button>
+              )}
             </>
           )}
         </div>
-        <Button onClick={saveAll} disabled={saveMut.isPending}>
-          {saveMut.isPending ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Save className="mr-2 h-4 w-4" />
-          )}
-          Guardar todo
-        </Button>
+        {canEdit && (
+          <Button onClick={saveAll} disabled={saveMut.isPending}>
+            {saveMut.isPending ? (
+              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            ) : (
+              <Save className="mr-2 h-4 w-4" />
+            )}
+            Guardar todo
+          </Button>
+        )}
       </CardHeader>
       <CardContent>
         <Tabs defaultValue="generales">
@@ -136,117 +147,138 @@ export function MeasurementEditor({
             <TabsTrigger value="pliegues">Pliegues</TabsTrigger>
           </TabsList>
 
-          <TabsContent value="generales" className="mt-4 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-              <div className="space-y-1.5">
-                <Label>Sexo</Label>
-                <Select
-                  value={draft.sex ?? undefined}
-                  onValueChange={(v) => setDraft({ ...draft, sex: v as Sex })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Seleccionar" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="hombre">Hombre</SelectItem>
-                    <SelectItem value="mujer">Mujer</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <NumField label="Edad (años)" value={draft.age} onChange={(v) => setNum("age", v)} />
-              <NumFieldWithRef
-                fieldKey="weight_kg"
-                label="Peso (kg)"
-                value={draft.weight_kg}
-                onChange={(v) => setNum("weight_kg", v)}
-                step="0.1"
-                isAdmin={isAdmin}
-                refMap={refMap}
-              />
-              <NumFieldWithRef
-                fieldKey="height_cm"
-                label="Talla (cm)"
-                value={draft.height_cm}
-                onChange={(v) => setNum("height_cm", v)}
-                step="0.1"
-                isAdmin={isAdmin}
-                refMap={refMap}
-              />
-              <div className="space-y-1.5">
-                <Label>IMC (auto)</Label>
-                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                  {bmi != null ? bmi.toFixed(1) : "—"}
+          <TabsContent value="generales" className="mt-4">
+            <div className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                <div className="space-y-1.5">
+                  <Label>Sexo</Label>
+                  <Select
+                    value={draft.sex ?? undefined}
+                    disabled={!canEdit}
+                    onValueChange={(v) => setDraft({ ...draft, sex: v as Sex })}
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Seleccionar" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="hombre">Hombre</SelectItem>
+                      <SelectItem value="mujer">Mujer</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label>Diagnóstico IMC</Label>
-                <FieldRefThumb
-                  fieldKey="bmi_diagnosis"
-                  label="Diagnóstico IMC"
-                  isAdmin={isAdmin}
+                <NumField
+                  disabled={!canEdit}
+                  label="Edad (años)"
+                  value={draft.age}
+                  onChange={(v) => setNum("age", v)}
+                />
+                <NumFieldWithRef
+                  disabled={!canEdit}
+                  fieldKey="weight_kg"
+                  label="Peso (kg)"
+                  value={draft.weight_kg}
+                  onChange={(v) => setNum("weight_kg", v)}
+                  step="0.1"
+                  canEditReferences={canEditReferences}
+                  canDeleteReferences={canDeleteReferences}
                   refMap={refMap}
                 />
-                <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
-                  {dx ? (
-                    <Badge variant="outline" className={dx.tone}>
-                      {dx.label}
-                    </Badge>
-                  ) : (
-                    "—"
-                  )}
+                <NumFieldWithRef
+                  disabled={!canEdit}
+                  fieldKey="height_cm"
+                  label="Talla (cm)"
+                  value={draft.height_cm}
+                  onChange={(v) => setNum("height_cm", v)}
+                  step="0.1"
+                  canEditReferences={canEditReferences}
+                  canDeleteReferences={canDeleteReferences}
+                  refMap={refMap}
+                />
+                <div className="space-y-1.5">
+                  <Label>IMC (auto)</Label>
+                  <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                    {bmi != null ? bmi.toFixed(1) : "—"}
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Diagnóstico IMC</Label>
+                  <FieldRefThumb
+                    fieldKey="bmi_diagnosis"
+                    label="Diagnóstico IMC"
+                    canEditReferences={canEditReferences}
+                    canDeleteReferences={canDeleteReferences}
+                    refMap={refMap}
+                  />
+                  <div className="flex h-10 items-center rounded-md border bg-muted/40 px-3 text-sm">
+                    {dx ? (
+                      <Badge variant="outline" className={dx.tone}>
+                        {dx.label}
+                      </Badge>
+                    ) : (
+                      "—"
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
           </TabsContent>
 
           <TabsContent value="perimetros" className="mt-4">
-            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-              {PERIMETERS.map((p) => (
-                <NumFieldWithRef
-                  key={p.key}
-                  fieldKey={p.key as string}
-                  label={`${p.label} (cm)`}
-                  value={draft[p.key] as number | null}
-                  onChange={(v) => setNum(p.key, v)}
-                  step="0.1"
-                  isAdmin={isAdmin}
-                  refMap={refMap}
-                />
-              ))}
+            <div>
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {PERIMETERS.map((p) => (
+                  <NumFieldWithRef
+                    disabled={!canEdit}
+                    key={p.key}
+                    fieldKey={p.key as string}
+                    label={`${p.label} (cm)`}
+                    value={draft[p.key] as number | null}
+                    onChange={(v) => setNum(p.key, v)}
+                    step="0.1"
+                    canEditReferences={canEditReferences}
+                    canDeleteReferences={canDeleteReferences}
+                    refMap={refMap}
+                  />
+                ))}
+              </div>
             </div>
           </TabsContent>
 
-          <TabsContent value="pliegues" className="mt-4 space-y-6">
-            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
-              {SKINFOLDS.map((s) => (
-                <NumFieldWithRef
-                  key={s.key}
-                  fieldKey={s.key as string}
-                  label={`${s.label} (mm)`}
-                  value={draft[s.key] as number | null}
-                  onChange={(v) => setNum(s.key, v)}
-                  step="0.1"
-                  isAdmin={isAdmin}
-                  refMap={refMap}
+          <TabsContent value="pliegues" className="mt-4">
+            <div className="space-y-6">
+              <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3">
+                {SKINFOLDS.map((s) => (
+                  <NumFieldWithRef
+                    disabled={!canEdit}
+                    key={s.key}
+                    fieldKey={s.key as string}
+                    label={`${s.label} (mm)`}
+                    value={draft[s.key] as number | null}
+                    onChange={(v) => setNum(s.key, v)}
+                    step="0.1"
+                    canEditReferences={canEditReferences}
+                    canDeleteReferences={canDeleteReferences}
+                    refMap={refMap}
+                  />
+                ))}
+              </div>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <StatBox
+                  label="Sumatoria de pliegues"
+                  value={sumP > 0 ? sumP.toFixed(1) + " mm" : "—"}
                 />
-              ))}
+                <StatBox
+                  label="Masa grasa (Faulkner)"
+                  value={fat != null ? fat.toFixed(2) + " %" : "—"}
+                />
+                <StatBox label="% grasa (J&P 7)" value={jp != null ? jp.toFixed(2) + " %" : "—"} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Faulkner usa tríceps + abdominal + suprailíaco + supraescapular. J&P 7 requiere
+                sexo, edad y los 7 pliegues (tríceps, abdominal, cuádriceps, pectoral, axilar,
+                supraespinal, supraescapular).
+              </p>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
-              <StatBox
-                label="Sumatoria de pliegues"
-                value={sumP > 0 ? sumP.toFixed(1) + " mm" : "—"}
-              />
-              <StatBox
-                label="Masa grasa (Faulkner)"
-                value={fat != null ? fat.toFixed(2) + " %" : "—"}
-              />
-              <StatBox label="% grasa (J&P 7)" value={jp != null ? jp.toFixed(2) + " %" : "—"} />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Faulkner usa tríceps + abdominal + suprailíaco + supraescapular. J&P 7 requiere sexo,
-              edad y los 7 pliegues (tríceps, abdominal, cuádriceps, pectoral, axilar, supraespinal,
-              supraescapular).
-            </p>
           </TabsContent>
         </Tabs>
       </CardContent>
@@ -259,19 +291,23 @@ function NumField({
   value,
   onChange,
   step,
+  disabled,
 }: {
   label: string;
   value: number | null;
   onChange: (v: string) => void;
   step?: string;
+  disabled: boolean;
 }) {
   return (
     <div className="space-y-1.5">
       <Label>{label}</Label>
       <Input
+        aria-label={label}
         type="number"
         inputMode="decimal"
         step={step ?? "1"}
+        disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
       />
@@ -285,7 +321,9 @@ function NumFieldWithRef({
   value,
   onChange,
   step,
-  isAdmin,
+  disabled,
+  canEditReferences,
+  canDeleteReferences,
   refMap,
 }: {
   fieldKey: string;
@@ -293,17 +331,27 @@ function NumFieldWithRef({
   value: number | null;
   onChange: (v: string) => void;
   step?: string;
-  isAdmin: boolean;
+  disabled: boolean;
+  canEditReferences: boolean;
+  canDeleteReferences: boolean;
   refMap: Map<string, MeasurementRef> | undefined;
 }) {
   return (
     <div className="space-y-1.5">
-      <FieldRefThumb fieldKey={fieldKey} label={label} isAdmin={isAdmin} refMap={refMap} />
+      <FieldRefThumb
+        fieldKey={fieldKey}
+        label={label}
+        canEditReferences={canEditReferences}
+        canDeleteReferences={canDeleteReferences}
+        refMap={refMap}
+      />
       <Label>{label}</Label>
       <Input
+        aria-label={label}
         type="number"
         inputMode="decimal"
         step={step ?? "1"}
+        disabled={disabled}
         value={value ?? ""}
         onChange={(e) => onChange(e.target.value)}
       />

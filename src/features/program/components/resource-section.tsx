@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -14,6 +15,7 @@ import { ResourceCard } from "@/features/program/components/resource-card";
 import { programKeys, useResources } from "@/features/program/queries";
 import { guessResourceType, MAX_MB } from "@/features/program/utils";
 import { formatFileSize } from "@/lib/format";
+import { firstIssue, httpUrlSchema } from "@/lib/validation";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Link2, Loader2, Save, Upload } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
@@ -26,7 +28,8 @@ export function ResourceSection({
   category,
   title,
   description,
-  isAdmin,
+  canEdit,
+  canDelete,
   accept,
   emptyLabel,
   allowLink,
@@ -35,7 +38,8 @@ export function ResourceSection({
   category: ResourceCategory;
   title: string;
   description: string;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   accept: string;
   emptyLabel: string;
   allowLink?: boolean;
@@ -50,7 +54,8 @@ export function ResourceSection({
   const [linkForm, setLinkForm] = useState({ title: "", description: "", url: "" });
   const [savingLink, setSavingLink] = useState(false);
 
-  const { data, isLoading } = useResources(category);
+  const mainQuery = useResources(category);
+  const { data, isLoading } = mainQuery;
 
   const refresh = () => qc.invalidateQueries({ queryKey: programKeys.resources(category) });
 
@@ -107,9 +112,14 @@ export function ResourceSection({
   };
 
   const saveLink = async () => {
-    const url = linkForm.url.trim();
     const title = linkForm.title.trim();
-    if (!url || !title) return;
+    const urlRes = httpUrlSchema.safeParse(linkForm.url);
+    if (!title) return;
+    if (!urlRes.success) {
+      toast.error(firstIssue(urlRes.error));
+      return;
+    }
+    const url = urlRes.data;
     setSavingLink(true);
     try {
       await createLinkResource({
@@ -138,7 +148,7 @@ export function ResourceSection({
               <CardTitle className="text-xl">{title}</CardTitle>
               <p className="text-sm text-muted-foreground mt-1">{description}</p>
             </div>
-            {isAdmin && (
+            {canEdit && (
               <>
                 <input
                   ref={fileRef}
@@ -183,6 +193,7 @@ export function ResourceSection({
                 Título
               </label>
               <Input
+                aria-label="Título"
                 value={meta.title}
                 onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
               />
@@ -192,6 +203,7 @@ export function ResourceSection({
                 Descripción (opcional)
               </label>
               <Textarea
+                aria-label="Descripción (opcional)"
                 rows={3}
                 value={meta.description}
                 onChange={(e) => setMeta((m) => ({ ...m, description: e.target.value }))}
@@ -226,6 +238,7 @@ export function ResourceSection({
                 Título
               </label>
               <Input
+                aria-label="Título"
                 value={linkForm.title}
                 onChange={(e) => setLinkForm((f) => ({ ...f, title: e.target.value }))}
               />
@@ -235,6 +248,7 @@ export function ResourceSection({
                 Enlace
               </label>
               <Input
+                aria-label="Enlace"
                 value={linkForm.url}
                 onChange={(e) => setLinkForm((f) => ({ ...f, url: e.target.value }))}
                 placeholder="https://drive.google.com/..."
@@ -245,6 +259,7 @@ export function ResourceSection({
                 Descripción (opcional)
               </label>
               <Textarea
+                aria-label="Descripción (opcional)"
                 rows={3}
                 value={linkForm.description}
                 onChange={(e) => setLinkForm((f) => ({ ...f, description: e.target.value }))}
@@ -270,14 +285,20 @@ export function ResourceSection({
         </DialogContent>
       </Dialog>
 
-      {isLoading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-        </div>
+      {mainQuery.isError ? (
+        <QueryErrorState query={mainQuery} />
+      ) : isLoading ? (
+        <LoadingState />
       ) : filtered.length > 0 ? (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {filtered.map((r) => (
-            <ResourceCard key={r.id} resource={r} isAdmin={isAdmin} onChanged={refresh} />
+            <ResourceCard
+              key={r.id}
+              resource={r}
+              canEdit={canEdit}
+              canDelete={canDelete}
+              onChanged={refresh}
+            />
           ))}
         </div>
       ) : data && data.length > 0 ? (

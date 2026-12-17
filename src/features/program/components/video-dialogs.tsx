@@ -22,6 +22,7 @@ import {
   type SocialVideo,
 } from "@/features/program/api";
 import { detectPlatform } from "@/features/program/utils";
+import { firstIssue, httpUrlSchema } from "@/lib/validation";
 import { Loader2, Plus, Save } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
@@ -44,9 +45,14 @@ export function EditVideoDialog({
 
   const submit = async () => {
     if (!video) return;
-    const url = form.url.trim();
     const title = form.title.trim();
-    if (!url || !title) return;
+    const urlRes = httpUrlSchema.safeParse(form.url);
+    if (!title) return;
+    if (!urlRes.success) {
+      toast.error(firstIssue(urlRes.error));
+      return;
+    }
+    const url = urlRes.data;
     setSaving(true);
     try {
       await updateSocialVideo(video.id, { title, url, platform: form.platform });
@@ -78,6 +84,7 @@ export function EditVideoDialog({
               Título / Tema
             </label>
             <Input
+              aria-label="Título / Tema"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
             />
@@ -87,6 +94,7 @@ export function EditVideoDialog({
               Enlace del video
             </label>
             <Input
+              aria-label="Enlace del video"
               value={form.url}
               onChange={(e) =>
                 setForm((f) => ({
@@ -151,9 +159,14 @@ export function AddVideoDialog({
 
   const submit = async () => {
     if (!category) return;
-    const url = form.url.trim();
     const title = form.title.trim();
-    if (!url || !title) return;
+    const urlRes = httpUrlSchema.safeParse(form.url);
+    if (!title) return;
+    if (!urlRes.success) {
+      toast.error(firstIssue(urlRes.error));
+      return;
+    }
+    const url = urlRes.data;
     const platform: Platform = form.platform || detectPlatform(url);
     setSaving(true);
     try {
@@ -189,6 +202,7 @@ export function AddVideoDialog({
               Título / Tema
             </label>
             <Input
+              aria-label="Título / Tema"
               value={form.title}
               onChange={(e) => setForm((f) => ({ ...f, title: e.target.value }))}
               placeholder="Ej. Cómo calcular tus macros"
@@ -199,6 +213,7 @@ export function AddVideoDialog({
               Enlace del video
             </label>
             <Input
+              aria-label="Enlace del video"
               value={form.url}
               onChange={(e) =>
                 setForm((f) => ({

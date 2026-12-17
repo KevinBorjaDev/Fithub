@@ -1,6 +1,6 @@
 # Roadmap del refactor: sacar FitHub de Lovable
 
-> **Estado (2026-12-08):** fases 0 a 6 completas. **Sigue la fase 7.**
+> **Estado (2026-12-08):** fases 0 a 7 completas. **Sigue la fase 8.**
 > Actualizar esta línea y las casillas de cada fase al cerrarla.
 
 FitHub se generó con Lovable y el proyecto se dio de baja en esa plataforma. Todo
@@ -137,17 +137,37 @@ rutas de 270 a 780 líneas.
   rediseño, no mudanza. `CategoryTitle` y `MaterialCategoryTitle` (program) son casi
   iguales y se pueden unificar.
 
-### Fase 7 — Consistencia de UI y estados
+### Fase 7 — Consistencia de UI y estados ✅
 
-- Estados de carga, vacío y error homogéneos en todas las pantallas.
-- Validación de formularios con `zod` (ya instalado) donde hoy se valida a mano.
-- Revisar accesibilidad básica (labels, foco en diálogos, contraste).
-- Errores de mutaciones: hoy cada componente muestra su toast; evaluar un `onError`
-  global en el `MutationCache` para los que no lo definen.
-- **Bug conocido:** en `admin` y `admin-surveys` el avatar usa `avatar_url` directo como
-  `src`. Cuando es una ruta del bucket `avatars` (fotos subidas por el paciente) la imagen
-  no carga y solo se ven las iniciales. Hay que firmarla con `useSignedUrl`, como en el
-  dashboard.
+- [x] **Errores de carga visibles.** Antes ninguna pantalla leía `isError`: una consulta
+      fallida se veía como "Aún no hay datos". Ahora la consulta principal de cada pantalla
+      muestra `<QueryErrorState>` con el mensaje y un botón "Reintentar"
+      (`src/components/query-states.tsx`). Cubre admin, documentos, mediciones, fotos, plan,
+      entrenamiento (plan, rutina y reporte), programa (3 secciones), encuesta, encuestas
+      del admin y perfil del nutricionista.
+- [x] `<LoadingState>` común en lugar de cuatro variantes del mismo spinner, con
+      `role="status"` para lectores de pantalla.
+- [x] Red de seguridad global en el `QueryClient` (`src/router.tsx`): una mutación sin
+      `onError` propio muestra un toast (antes, p. ej., borrar un día de entrenamiento
+      fallaba en silencio), y una consulta que falla al refrescar con datos ya en pantalla
+      avisa con un toast.
+- [x] **Bug de avatares corregido:** `ProfileAvatar` y `useAvatarUrl`
+      (`src/features/profiles/`) firman las rutas del bucket `avatars`. Se usa en admin,
+      calendario de consultas, encuestas del admin y dashboard.
+- [x] Validación con zod (`src/lib/validation.ts`): los enlaces de recursos y videos
+      deben ser http(s) (antes se guardaba cualquier texto, incluso `javascript:`, que luego
+      se abría con `window.open`), y los datos del paciente tienen rangos (talla 50–250 cm,
+      peso 20–300 kg, nacimiento no futuro, término ≥ inicio) en
+      `src/features/admin/patient-schema.ts`.
+- [x] Accesibilidad: nombre accesible en ~60 campos y 9 botones que solo tenían icono;
+      `Field` del diálogo del paciente envuelve el control en `<label>`.
+- Pendiente:
+  - Contraste de colores: no se midió. Revisar con las DevTools (Lighthouse) al tocar
+    estilos.
+  - Si falla crear la encuesta mensual, la pantalla se queda en "Preparando encuesta…"
+    (hay toast, pero no botón de reintento).
+  - Los `if (loading)` de guardia de sesión en algunas páginas siguen con su spinner
+    propio.
 
 ### Fase 8 — Rendimiento
 
@@ -168,8 +188,80 @@ rutas de 270 a 780 líneas.
 - `readme.md` real: stack, cómo levantar el proyecto, variables de entorno
   (`.env.example`) y enlace a `supabase/README.md` y a este roadmap.
 
+### Fase 10 — Instancia por cliente
+
+La app se venderá a otros nutricionistas con **una instancia de Supabase y un despliegue
+por cliente** (no multi-tenant: el esquema sigue siendo de un solo consultorio). Lo que se
+reutiliza es el diseño. Esta fase hace que una instancia nueva salga lista sin tocar código.
+
+**Roles y permisos configurables** — implementado el 2026-12-08 y migración aplicada en
+Supabase; los tipos generados coinciden con los del código. Falta probarlo en el navegador.
+
+- [x] Catálogo fijo de 15 permisos (migración) y roles creados por el admin desde la app
+      (`permissions`, `roles`, `role_permissions`); `user_roles.role` pasa del enum a una
+      referencia a `roles`. Detalle en `supabase/README.md` → "Roles y permisos".
+- [x] Las 93 políticas y 7 funciones que preguntaban "¿es admin?" ahora piden el permiso
+      del módulo (`has_permission`). Probado sobre un Postgres en memoria (PGlite) con las
+      31 migraciones: 36 casos de RLS (asistente con permisos parciales, sin escalada de
+      privilegios, pacientes aislados, admin no puede quitarse su rol).
+- [x] CRUD de roles, matriz de permisos y gestión de usuarios (rol y acceso) en
+      `/admin-users` (solo admin). Es la primera card del panel de administración.
+- [x] El frontend decide con `can("permiso")`: "ver" habilita elegir pacientes y "gestionar"
+      la edición. La prop `isAdmin` de los componentes pasó a `canManage`.
+- [x] Un solo rol por usuario (2026-12-16): asignar un rol reemplaza al anterior.
+- [x] RBAC por funcionalidad (2026-12-17): "gestionar" se separa en "editar" y "eliminar", y las
+      funcionalidades pasan a la tabla `features`. 395 casos de RLS probados en PGlite. Sin
+      permiso de editar, mediciones y entrenamiento de otros quedan en solo lectura.
+- [x] Migraciones `20261216224500_single_role_per_user.sql` y `20261216233000_rbac_features.sql`
+      aplicadas en Supabase.
+- [x] Pestaña Funcionalidades en `/admin-users` (2026-12-17): el admin crea, edita y borra las
+      suyas, y les da acceso en cada rol.
+- [x] Crear usuarios del equipo desde `/admin-users` (2026-12-17) con la Edge Function
+      `create-user`. Los pacientes siguen registrándose solos.
+- [ ] Desplegar la función: `npx supabase functions deploy create-user --use-api`. El script de
+      alta de instancias también debe hacerlo.
+- [ ] Aplicar `20261217040000_custom_features.sql` (`npx supabase db push --remote`) y probar
+      usuarios, roles y funcionalidades en el navegador.
+
+**Marca configurable**
+
+- [ ] Sacar a configuración la marca del nutricionista, hoy fija en ~23 archivos (44
+      menciones de "Lic. Diego Rivera" y su logo): títulos, PDFs, pantalla de carga,
+      login, `index.html`, `manifest.webmanifest`.
+- [ ] La migración `20260825184147_…` siembra el `nutri_profile` con datos reales: una
+      instancia nueva debe arrancar con un perfil genérico.
+
+**Base de datos desde cero** — se hace **al final**, cuando el esquema esté estable
+(decisión del 2026-12-08). Mientras tanto, cada cambio de BD es una migración normal.
+
+Hoy una instancia nueva se crea aplicando las 31 migraciones con `supabase db push`, que
+arrastran historia que un cliente nuevo no necesita (nombres UUID de Lovable, políticas que
+se crean y luego se borran) y siembran el perfil real del nutricionista actual.
+
+- [ ] **Baseline:** consolidar las migraciones en una sola
+      (`supabase/migrations/<fecha>_baseline.sql`) con el esquema final limpio: tablas,
+      funciones, triggers, RLS, buckets y políticas de Storage, roles y permisos. Se genera
+      aplicando todo sobre un Postgres en memoria y volcando el resultado, y se verifica con
+      las pruebas de RLS. Las migraciones posteriores van encima del baseline, igual para
+      todos los clientes.
+- [ ] **Seed genérico** (`supabase/seed.sql`): perfil del nutricionista vacío, nombres de
+      módulos por defecto. Nada de datos de un cliente concreto.
+- [ ] **Configuración de Auth versionada** en `supabase/config.toml` y aplicada con
+      `supabase config push`: mínimo de contraseña 8, cambio de contraseña con
+      reautenticación, confirmación de correo, Site URL y Redirect URLs, SMTP.
+- [ ] **Script de alta** (`npm run instance:setup`): enlaza el proyecto, aplica baseline +
+      migraciones + seed, sube la configuración de Auth y crea el primer admin (usuario +
+      rol `admin`) con la API de administración. Idempotente: se puede volver a correr.
+- [ ] La instancia actual (en desarrollo, sin datos reales) se recrea desde el baseline,
+      o se marca el baseline como aplicado con `supabase migration repair`.
+
+**Alta de un cliente**
+
+- [ ] Procedimiento documentado en `supabase/README.md`: crear proyecto →
+      `npm run instance:setup` → variables de marca → desplegar.
+
 ## Fuera de alcance
 
-- **Renombrar las migraciones** con nombres UUID heredados de Lovable: ya están
-  aplicadas y cambiarles el nombre rompe el historial de `supabase db push`.
+- **Renombrar las migraciones** heredadas de Lovable una por una: rompe el historial de
+  `supabase db push`. Se resuelve de otra forma con el baseline de la fase 10.
 - **La app móvil**: consume Supabase por su cuenta; nada de este refactor la bloquea.

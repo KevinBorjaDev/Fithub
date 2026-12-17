@@ -23,6 +23,7 @@ import {
 import { DayExcelTable } from "@/features/training/components/day-excel-table";
 import { DAY_TYPES } from "@/features/training/constants";
 import { trainingKeys } from "@/features/training/queries";
+import { useTrainingAccess } from "@/features/training/use-training-access";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, CheckCircle2, Loader2, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -34,7 +35,7 @@ export function DayPanel({
   exercises,
   allExercises,
   sets,
-  isAdmin,
+  canEdit,
 }: {
   plan: TrainingPlan;
   day: TrainingDay;
@@ -42,9 +43,10 @@ export function DayPanel({
   exercises: TrainingExercise[];
   allExercises: TrainingExercise[];
   sets: TrainingSet[];
-  isAdmin: boolean;
+  canEdit: boolean;
 }) {
   const qc = useQueryClient();
+  const { canDelete, canLog } = useTrainingAccess(plan);
 
   const updateDay = useMutation({
     mutationFn: (patch: Partial<TrainingDay>) => updateTrainingDay(day.id, patch),
@@ -69,6 +71,7 @@ export function DayPanel({
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: trainingKeys.planContent(plan.id) });
     },
+    onError: (e: Error) => toast.error(e.message),
   });
 
   // Progreso del día basado en check de "ejercicio completado"
@@ -128,57 +131,59 @@ export function DayPanel({
               {missingData > 1 ? "s" : ""}.
             </div>
           )}
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {totalEx > 0 && completedEx === totalEx && (
-              <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="h-3.5 w-3.5" /> Listo para guardar
-              </span>
-            )}
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                if (completedEx < totalEx) {
-                  if (
-                    !confirm(
-                      "Aún hay ejercicios sin marcar. ¿Guardar la sesión igualmente en el reporte?",
+          {canLog && (
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              {totalEx > 0 && completedEx === totalEx && (
+                <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-300">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Listo para guardar
+                </span>
+              )}
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => {
+                  if (completedEx < totalEx) {
+                    if (
+                      !confirm(
+                        "Aún hay ejercicios sin marcar. ¿Guardar la sesión igualmente en el reporte?",
+                      )
                     )
-                  )
-                    return;
-                }
-                finishSession.mutate();
-              }}
-              disabled={finishSession.isPending || totalEx === 0}
-            >
-              {finishSession.isPending ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              ) : (
-                <CheckCircle2 className="mr-1 h-4 w-4" />
-              )}
-              Guardar sesión del día
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                if (
-                  confirm(
-                    "¿Reiniciar el día? Se borrarán peso, repeticiones y marcas de este día (no se guarda en el reporte).",
-                  )
-                ) {
-                  resetDay.mutate();
-                }
-              }}
-              disabled={resetDay.isPending || totalEx === 0}
-            >
-              {resetDay.isPending ? (
-                <Loader2 className="mr-1 h-4 w-4 animate-spin" />
-              ) : (
-                <Trash2 className="mr-1 h-4 w-4" />
-              )}
-              Reiniciar día
-            </Button>
-          </div>
+                      return;
+                  }
+                  finishSession.mutate();
+                }}
+                disabled={finishSession.isPending || totalEx === 0}
+              >
+                {finishSession.isPending ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <CheckCircle2 className="mr-1 h-4 w-4" />
+                )}
+                Guardar sesión del día
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  if (
+                    confirm(
+                      "¿Reiniciar el día? Se borrarán peso, repeticiones y marcas de este día (no se guarda en el reporte).",
+                    )
+                  ) {
+                    resetDay.mutate();
+                  }
+                }}
+                disabled={resetDay.isPending || totalEx === 0}
+              >
+                {resetDay.isPending ? (
+                  <Loader2 className="mr-1 h-4 w-4 animate-spin" />
+                ) : (
+                  <Trash2 className="mr-1 h-4 w-4" />
+                )}
+                Reiniciar día
+              </Button>
+            </div>
+          )}
         </div>
       )}
       <Card>
@@ -188,7 +193,7 @@ export function DayPanel({
             <Select
               value={day.day_type}
               onValueChange={(v) => updateDay.mutate({ day_type: v as DayType })}
-              disabled={!isAdmin}
+              disabled={!canEdit}
             >
               <SelectTrigger className="w-48">
                 <SelectValue />
@@ -202,24 +207,28 @@ export function DayPanel({
               </SelectContent>
             </Select>
           </div>
-          {isAdmin && (
+          {(canEdit || canDelete) && (
             <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                onClick={() => addExercise.mutate()}
-                disabled={addExercise.isPending}
-              >
-                <Plus className="mr-1 h-4 w-4" /> Ejercicio
-              </Button>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => {
-                  if (confirm("¿Eliminar este día completo?")) deleteDay.mutate();
-                }}
-              >
-                <Trash2 className="mr-1 h-4 w-4" /> Día
-              </Button>
+              {canEdit && (
+                <Button
+                  size="sm"
+                  onClick={() => addExercise.mutate()}
+                  disabled={addExercise.isPending}
+                >
+                  <Plus className="mr-1 h-4 w-4" /> Ejercicio
+                </Button>
+              )}
+              {canDelete && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    if (confirm("¿Eliminar este día completo?")) deleteDay.mutate();
+                  }}
+                >
+                  <Trash2 className="mr-1 h-4 w-4" /> Día
+                </Button>
+              )}
             </div>
           )}
         </CardHeader>
@@ -228,7 +237,7 @@ export function DayPanel({
             plan={plan}
             exercises={exercises}
             sets={sets}
-            isAdmin={isAdmin}
+            canEdit={canEdit}
             onAddExercise={() => addExercise.mutate()}
             adding={addExercise.isPending}
           />

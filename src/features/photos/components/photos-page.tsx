@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { createPhotoSession, deletePhotoSession, type PhotoSession } from "@/features/photos/api";
@@ -17,15 +18,19 @@ import { toast } from "sonner";
 const routeApi = getRouteApi("/_authenticated/photos");
 
 export function PhotosPage() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, can, loading } = useAuth();
+  const canView = can("photos.view");
+  const canEdit = can("photos.edit");
+  const canDelete = can("photos.delete");
   const { patient: patientParam } = routeApi.useSearch();
   const qc = useQueryClient();
   const [openSessionId, setOpenSessionId] = useState<string | null>(null);
 
-  const targetUserId = isAdmin && patientParam ? patientParam : (user?.id ?? null);
-  const viewingOther = isAdmin && !!patientParam && patientParam !== user?.id;
+  const targetUserId = canView && patientParam ? patientParam : (user?.id ?? null);
+  const viewingOther = canView && !!patientParam && patientParam !== user?.id;
 
-  const { data: sessions, isLoading } = usePhotoSessions(targetUserId);
+  const sessionsQuery = usePhotoSessions(targetUserId);
+  const { data: sessions, isLoading } = sessionsQuery;
 
   const createSession = useMutation({
     mutationFn: async () => {
@@ -70,7 +75,7 @@ export function PhotosPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:py-10 space-y-6">
-      <ReferencePanel isAdmin={isAdmin} />
+      <ReferencePanel canEdit={canEdit} canDelete={canDelete} />
       {viewingOther && (
         <div className="rounded-md border border-primary/40 bg-primary/5 text-sm px-4 py-2">
           Viendo fotos de otro paciente como nutricionista. No podrás crear carpetas nuevas.
@@ -89,7 +94,7 @@ export function PhotosPage() {
           </h1>
           <p className="text-sm text-muted-foreground">
             Crea una carpeta con la fecha de hoy y sube tus 4 fotos.
-            {isAdmin &&
+            {canEdit &&
               " Como administrador también puedes editar los comentarios del nutricionista."}
           </p>
         </div>
@@ -116,10 +121,10 @@ export function PhotosPage() {
 
       {!openSession && (
         <>
-          {isLoading ? (
-            <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-            </div>
+          {sessionsQuery.isError ? (
+            <QueryErrorState query={sessionsQuery} />
+          ) : isLoading ? (
+            <LoadingState />
           ) : sessions && sessions.length > 0 ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {sessions.map((s) => (
@@ -127,7 +132,9 @@ export function PhotosPage() {
                   key={s.id}
                   session={s}
                   onOpen={() => setOpenSessionId(s.id)}
-                  onDelete={() => deleteSession.mutate(s.id)}
+                  onDelete={
+                    !viewingOther || canDelete ? () => deleteSession.mutate(s.id) : undefined
+                  }
                 />
               ))}
             </div>
@@ -148,7 +155,7 @@ export function PhotosPage() {
       )}
 
       {openSession && (
-        <SessionDetail session={openSession} isAdmin={isAdmin} currentUserId={user?.id ?? null} />
+        <SessionDetail session={openSession} canEdit={canEdit} currentUserId={user?.id ?? null} />
       )}
     </div>
   );

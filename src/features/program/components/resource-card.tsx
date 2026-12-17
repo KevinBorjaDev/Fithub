@@ -41,11 +41,13 @@ import { toast } from "sonner";
 
 export function ResourceCard({
   resource,
-  isAdmin,
+  canEdit,
+  canDelete,
   onChanged,
 }: {
   resource: Resource;
-  isAdmin: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   onChanged: () => void;
 }) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -141,10 +143,12 @@ export function ResourceCard({
               {editing ? (
                 <div className="space-y-2">
                   <Input
+                    aria-label="Título"
                     value={meta.title}
                     onChange={(e) => setMeta((m) => ({ ...m, title: e.target.value }))}
                   />
                   <Textarea
+                    aria-label="Descripción"
                     rows={2}
                     value={meta.description}
                     onChange={(e) => setMeta((m) => ({ ...m, description: e.target.value }))}
@@ -183,12 +187,12 @@ export function ResourceCard({
             <Button size="sm" variant="outline" onClick={download}>
               <Download className="h-3 w-3 mr-2" /> Descargar
             </Button>
-            {isAdmin && !editing && (
+            {canEdit && !editing && (
               <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>
                 <Pencil className="h-3 w-3 mr-2" /> Editar
               </Button>
             )}
-            {isAdmin && editing && (
+            {canEdit && editing && (
               <>
                 <Button size="sm" onClick={saveMeta} disabled={saving}>
                   {saving ? (
@@ -211,10 +215,11 @@ export function ResourceCard({
                 </Button>
               </>
             )}
-            {isAdmin && (
+            {canDelete && (
               <AlertDialog>
                 <AlertDialogTrigger asChild>
                   <Button
+                    aria-label="Eliminar recurso"
                     size="icon"
                     variant="ghost"
                     className="ml-auto text-muted-foreground hover:text-destructive"

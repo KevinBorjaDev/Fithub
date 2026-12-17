@@ -14,16 +14,16 @@ import { toast } from "sonner";
 
 export function SessionDetail({
   session,
-  isAdmin,
+  canEdit,
   currentUserId,
 }: {
   session: PhotoSession;
-  isAdmin: boolean;
+  canEdit: boolean;
   currentUserId: string | null;
 }) {
   const isOwner = currentUserId === session.user_id;
   const qc = useQueryClient();
-  const canEditDate = isOwner || isAdmin;
+  const canEditDate = isOwner || canEdit;
   const [editingDate, setEditingDate] = useState(false);
   const [newDate, setNewDate] = useState(session.session_date);
   const [savingDate, setSavingDate] = useState(false);
@@ -74,6 +74,7 @@ export function SessionDetail({
           {editingDate ? (
             <div className="flex flex-wrap items-center gap-2 mt-1">
               <Input
+                aria-label="Nueva fecha"
                 type="date"
                 value={newDate}
                 onChange={(e) => setNewDate(e.target.value)}
@@ -121,7 +122,7 @@ export function SessionDetail({
             angle={a.key}
             label={a.label}
             photo={byAngle[a.key] ?? null}
-            isAdmin={isAdmin}
+            canEdit={canEdit}
             isOwner={isOwner}
             onChanged={() => {
               qc.invalidateQueries({ queryKey: photoKeys.session(session.id) });

@@ -5,6 +5,7 @@ import {
   type TrainingSet,
 } from "@/features/training/api";
 import { ExcelExerciseRow } from "@/features/training/components/exercise-row";
+import { useTrainingAccess } from "@/features/training/use-training-access";
 import { Plus } from "lucide-react";
 import { Fragment } from "react";
 
@@ -12,22 +13,23 @@ export function DayExcelTable({
   plan,
   exercises,
   sets,
-  isAdmin,
+  canEdit,
   onAddExercise,
   adding,
 }: {
   plan: TrainingPlan;
   exercises: TrainingExercise[];
   sets: TrainingSet[];
-  isAdmin: boolean;
+  canEdit: boolean;
   onAddExercise: () => void;
   adding: boolean;
 }) {
+  const { canDelete } = useTrainingAccess(plan);
   const dayLoad = exercises.reduce((acc, ex) => {
     const es = sets.filter((s) => s.exercise_id === ex.id);
     return acc + es.reduce((a, s) => a + (Number(s.weight) || 0) * (Number(s.reps) || 0), 0);
   }, 0);
-  const totalCols = isAdmin ? 20 : 19;
+  const totalCols = canDelete ? 20 : 19;
   return (
     <div className="rounded-lg border overflow-x-auto bg-card">
       <table className="min-w-[1800px] w-full text-xs border-collapse">
@@ -78,7 +80,7 @@ export function DayExcelTable({
             <th rowSpan={2} className="border border-primary-foreground/30 p-1">
               COMENTARIOS DEL PACIENTE
             </th>
-            {isAdmin && (
+            {canDelete && (
               <th rowSpan={2} className="border border-primary-foreground/30 p-1 w-10"></th>
             )}
           </tr>
@@ -106,23 +108,26 @@ export function DayExcelTable({
                 plan={plan}
                 exercise={ex}
                 sets={sets.filter((s) => s.exercise_id === ex.id)}
-                isAdmin={isAdmin}
+                canEdit={canEdit}
               />
             ))
           )}
           <tr className="bg-yellow-400/30 font-semibold">
-            <td colSpan={isAdmin ? totalCols - 3 : totalCols - 2} className="border p-2 text-right">
+            <td
+              colSpan={canDelete ? totalCols - 3 : totalCols - 2}
+              className="border p-2 text-right"
+            >
               TOTAL DEL DÍA (kg·rep)
             </td>
             <td className="border p-2 text-center tabular-nums bg-yellow-400 text-black">
               {dayLoad.toLocaleString()}
             </td>
             <td className="border p-2"></td>
-            {isAdmin && <td className="border p-2"></td>}
+            {canDelete && <td className="border p-2"></td>}
           </tr>
         </tbody>
       </table>
-      {isAdmin && (
+      {canEdit && (
         <div className="p-2 border-t flex justify-end">
           <Button size="sm" onClick={onAddExercise} disabled={adding}>
             <Plus className="mr-1 h-4 w-4" /> Agregar ejercicio

@@ -69,12 +69,15 @@ export async function saveMeasurementReference(input: {
     size_bytes: file.size,
   };
   if (current) {
-    await removeFiles(BUCKETS.measurementReferences, [current.storage_path]);
     const { error } = await supabase
       .from("measurement_references")
       .update(fields)
       .eq("id", current.id);
-    if (error) throw error;
+    if (error) {
+      await removeFiles(BUCKETS.measurementReferences, [path]);
+      throw error;
+    }
+    await removeFiles(BUCKETS.measurementReferences, [current.storage_path]);
   } else {
     const { error } = await supabase
       .from("measurement_references")

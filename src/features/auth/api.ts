@@ -1,9 +1,10 @@
 import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
-import type { Enums } from "@/integrations/supabase/types";
+import { isPermission, type Permission } from "./permissions";
 
-export type AppRole = Enums<"app_role">;
+/** Clave de un rol ("admin", "patient" o uno creado por el admin). */
+export type AppRole = string;
 
 /** Proveedores sociales que ofrece la pantalla de acceso. */
 export type OAuthProvider = "google" | "apple";
@@ -84,6 +85,13 @@ export async function fetchEnabledProviders(): Promise<Record<OAuthProvider, boo
     google: settings.external?.google === true,
     apple: settings.external?.apple === true,
   };
+}
+
+/** Permisos efectivos del usuario actual (el rol admin los tiene todos). */
+export async function fetchMyPermissions(): Promise<Permission[]> {
+  const { data, error } = await supabase.rpc("my_permissions");
+  if (error) throw error;
+  return (data ?? []).filter(isPermission);
 }
 
 export async function fetchUserRoles(userId: string): Promise<AppRole[]> {

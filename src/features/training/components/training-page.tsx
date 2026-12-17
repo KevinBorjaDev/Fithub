@@ -1,3 +1,4 @@
+import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -22,7 +23,9 @@ import { toast } from "sonner";
 const routeApi = getRouteApi("/_authenticated/training");
 
 export function TrainingPage() {
-  const { user, isAdmin, loading } = useAuth();
+  const { user, can, loading } = useAuth();
+  const canView = can("training.view");
+  const canEdit = can("training.edit");
   const qc = useQueryClient();
   const { patient: patientParam } = routeApi.useSearch();
   const [selectedPatient, setSelectedPatient] = useState<string | null>(patientParam ?? null);
@@ -30,17 +33,18 @@ export function TrainingPage() {
     if (patientParam) setSelectedPatient(patientParam);
   }, [patientParam]);
 
-  const targetUserId = isAdmin ? selectedPatient : (user?.id ?? null);
+  const targetUserId = canView ? selectedPatient : (user?.id ?? null);
 
-  const { data: patients } = useProfiles({ enabled: isAdmin });
+  const { data: patients } = useProfiles({ enabled: canView });
 
   useEffect(() => {
-    if (isAdmin && !selectedPatient && patients && patients.length > 0) {
+    if (canView && !selectedPatient && patients && patients.length > 0) {
       setSelectedPatient(patients[0].id);
     }
-  }, [isAdmin, selectedPatient, patients]);
+  }, [canView, selectedPatient, patients]);
 
-  const { data: plan, isLoading: planLoading } = useTrainingPlan(targetUserId);
+  const planQuery = useTrainingPlan(targetUserId);
+  const { data: plan, isLoading: planLoading } = planQuery;
 
   const createPlan = useMutation({
     mutationFn: async () => {
@@ -76,12 +80,12 @@ export function TrainingPage() {
               <p className="text-xs text-muted-foreground">Rutina semanal y cargas</p>
             </div>
           </div>
-          {isAdmin && <Badge variant="secondary">Administrador</Badge>}
+          {canView && <Badge variant="secondary">Personal</Badge>}
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 space-y-6">
-        {isAdmin && (
+        {canView && (
           <Card>
             <CardHeader className="pb-3">
               <CardTitle className="text-base">Paciente</CardTitle>
@@ -105,17 +109,17 @@ export function TrainingPage() {
 
         {!targetUserId ? (
           <p className="text-sm text-muted-foreground">Selecciona un paciente para ver su plan.</p>
+        ) : planQuery.isError ? (
+          <QueryErrorState query={planQuery} />
         ) : planLoading ? (
-          <div className="flex items-center gap-2 text-muted-foreground">
-            <Loader2 className="h-4 w-4 animate-spin" /> Cargando…
-          </div>
+          <LoadingState />
         ) : !plan ? (
           <Card>
             <CardContent className="py-10 text-center space-y-4">
               <p className="text-muted-foreground">
                 Este paciente aún no tiene plan de entrenamiento.
               </p>
-              {isAdmin && (
+              {canEdit && (
                 <Button onClick={() => createPlan.mutate()} disabled={createPlan.isPending}>
                   <Plus className="mr-2 h-4 w-4" /> Crear plan
                 </Button>
@@ -123,7 +127,7 @@ export function TrainingPage() {
             </CardContent>
           </Card>
         ) : (
-          <PlanEditor plan={plan} isAdmin={isAdmin} />
+          <PlanEditor plan={plan} canEdit={canEdit} />
         )}
       </main>
     </div>
