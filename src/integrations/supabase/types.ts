@@ -628,11 +628,11 @@ export type Database = {
           goal: string | null;
           height_cm: number | null;
           id: string;
-          is_active: boolean;
           next_consultation_date: string | null;
           program_end_date: string | null;
           program_start_date: string | null;
           sport: string | null;
+          status: string;
           updated_at: string;
           weight_kg: number | null;
         };
@@ -646,11 +646,11 @@ export type Database = {
           goal?: string | null;
           height_cm?: number | null;
           id: string;
-          is_active?: boolean;
           next_consultation_date?: string | null;
           program_end_date?: string | null;
           program_start_date?: string | null;
           sport?: string | null;
+          status?: string;
           updated_at?: string;
           weight_kg?: number | null;
         };
@@ -663,15 +663,23 @@ export type Database = {
           goal?: string | null;
           height_cm?: number | null;
           id?: string;
-          is_active?: boolean;
           next_consultation_date?: string | null;
           program_end_date?: string | null;
           program_start_date?: string | null;
           sport?: string | null;
+          status?: string;
           updated_at?: string;
           weight_kg?: number | null;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "profiles_status_fkey";
+            columns: ["status"];
+            isOneToOne: false;
+            referencedRelation: "user_statuses";
+            referencedColumns: ["key"];
+          },
+        ];
       };
       program_resources: {
         Row: {
@@ -1137,6 +1145,31 @@ export type Database = {
           },
         ];
       };
+      user_statuses: {
+        Row: {
+          allows_access: boolean;
+          description: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          allows_access: boolean;
+          description: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        Update: {
+          allows_access?: boolean;
+          description?: string;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
     };
     Views: {
       [_ in never]: never;
@@ -1152,6 +1185,7 @@ export type Database = {
       };
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean };
       my_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
+      send_daily_reminder: { Args: { _body: string; _title: string }; Returns: undefined };
       set_feature_actions: {
         Args: { _actions: string[]; _key: string; _name: string };
         Returns: undefined;

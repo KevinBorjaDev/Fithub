@@ -8,9 +8,9 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Switch } from "@/components/ui/switch";
 import { patientSchema } from "@/features/admin/patient-schema";
 import { type Profile } from "@/features/profiles/api";
+import { UserStatusSelect } from "@/features/profiles/components/user-status";
 import { cn } from "@/lib/utils";
 import { firstIssue } from "@/lib/validation";
 import { addDays, format, parseISO } from "date-fns";
@@ -131,16 +131,12 @@ export function EditPatientDialog({
                 }
               />
             </Field>
-            <Field label="Acceso a la plataforma" className="col-span-2">
-              <div className="flex items-center gap-3 rounded-md border border-border/60 p-2">
-                <Switch
-                  checked={draft.is_active}
-                  onCheckedChange={(v) => setDraft({ ...draft, is_active: v })}
-                />
-                <span className="text-sm">
-                  {draft.is_active ? "Activo — puede acceder" : "Inactivo — acceso bloqueado"}
-                </span>
-              </div>
+            <Field label="Estado" className="col-span-2">
+              <UserStatusSelect
+                label="Estado"
+                value={draft.status}
+                onChange={(status) => setDraft({ ...draft, status })}
+              />
             </Field>
           </div>
         )}

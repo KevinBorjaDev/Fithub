@@ -1,6 +1,7 @@
 import type { Session } from "@supabase/supabase-js";
 
 import { supabase } from "@/integrations/supabase/client";
+import { ACTIVE_STATUS, PENDING_STATUS } from "@/features/profiles/status";
 import { isPermission, type Permission } from "./permissions";
 
 /** Clave de un rol ("admin", "patient" o uno creado por el admin). */
@@ -49,9 +50,24 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Cambia la contraseña del usuario actual. Si su cuenta estaba pendiente (creada por el admin con
+ * una contraseña provisional), queda activa.
+ */
 export async function updatePassword(password: string): Promise<void> {
   const { error } = await supabase.auth.updateUser({ password });
+  if (error?.code === "same_password") {
+    throw new Error("La nueva contraseña debe ser distinta de la actual");
+  }
   if (error) throw error;
+  const session = await getSession();
+  if (!session) throw new Error("Tu sesión terminó. Vuelve a iniciar sesión.");
+  const { error: statusError } = await supabase
+    .from("profiles")
+    .update({ status: ACTIVE_STATUS })
+    .eq("id", session.user.id)
+    .eq("status", PENDING_STATUS);
+  if (statusError) throw statusError;
 }
 
 export async function signOut(): Promise<void> {

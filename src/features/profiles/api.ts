@@ -3,6 +3,14 @@ import { BUCKETS, uploadFile } from "@/integrations/supabase/storage";
 import type { Tables, TablesUpdate } from "@/integrations/supabase/types";
 
 export type Profile = Tables<"profiles">;
+export type UserStatus = Tables<"user_statuses">;
+
+/** Catálogo de estados de usuario, con su nombre y si dan acceso a la app. */
+export async function fetchUserStatuses(): Promise<UserStatus[]> {
+  const { data, error } = await supabase.from("user_statuses").select("*").order("sort_order");
+  if (error) throw error;
+  return data ?? [];
+}
 
 /** Todos los perfiles visibles para el usuario (el admin ve a todos los pacientes). */
 export async function fetchProfiles(): Promise<Profile[]> {

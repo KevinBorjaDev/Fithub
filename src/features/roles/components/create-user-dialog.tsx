@@ -23,6 +23,7 @@ import {
 import { ADMIN_ROLE, PATIENT_ROLE } from "@/features/auth/permissions";
 import { profileKeys } from "@/features/profiles/queries";
 import { createUser, type Role } from "@/features/roles/api";
+import type { Credentials } from "@/features/roles/components/credentials-dialog";
 import { roleKeys } from "@/features/roles/queries";
 import { errorMessage } from "@/lib/errors";
 import { firstIssue } from "@/lib/validation";
@@ -32,41 +33,36 @@ const userSchema = z.object({
   fullName: z.string().trim().min(1, "Escribe el nombre").max(120, "El nombre es demasiado largo"),
   email: z.string().trim().email("Escribe un correo válido").max(255),
   role: z.string().min(1, "Elige un rol"),
-  password: z
-    .string()
-    .min(8, "La contraseña debe tener al menos 8 caracteres")
-    .max(72, "La contraseña es demasiado larga"),
 });
 
-/** Contraseña provisional, sin caracteres que se confundan al dictarla (0/O, 1/l/I). */
-function randomPassword(): string {
-  const chars = "ABCDEFGHJKMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
-  const values = crypto.getRandomValues(new Uint32Array(14));
-  return Array.from(values, (v) => chars[v % chars.length]).join("");
-}
-
 /** Crea una cuenta del equipo. Los pacientes no se crean aquí: se registran ellos mismos. */
-export function CreateUserDialog({ roles, onClose }: { roles: Role[]; onClose: () => void }) {
+export function CreateUserDialog({
+  roles,
+  onClose,
+  onCreated,
+}: {
+  roles: Role[];
+  onClose: () => void;
+  onCreated: (credentials: Credentials) => void;
+}) {
   const qc = useQueryClient();
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [role, setRole] = useState("");
-  const [password, setPassword] = useState(randomPassword);
 
   const create = useMutation({
     mutationFn: createUser,
-    onSuccess: () => {
-      toast.success("Usuario creado: ya puede entrar con su correo y contraseña");
+    onSuccess: (password, input) => {
       qc.invalidateQueries({ queryKey: profileKeys.all });
       qc.invalidateQueries({ queryKey: roleKeys.assignments() });
-      onClose();
+      onCreated({ email: input.email, password });
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = userSchema.safeParse({ fullName, email, role, password });
+    const parsed = userSchema.safeParse({ fullName, email, role });
     if (!parsed.success) {
       toast.error(firstIssue(parsed.error));
       return;
@@ -126,28 +122,10 @@ export function CreateUserDialog({ roles, onClose }: { roles: Role[]; onClose: (
               a dueños del consultorio.
             </p>
           )}
-          <div className="space-y-1">
-            <span className="text-xs font-medium text-muted-foreground">
-              Contraseña provisional
-            </span>
-            <div className="flex gap-2">
-              <Input
-                aria-label="Contraseña provisional"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="font-mono"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              <Button type="button" variant="outline" onClick={() => setPassword(randomPassword())}>
-                Generar
-              </Button>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Cópiala antes de crear el usuario: después no se podrá ver. Pídele que la cambie
-              recuperando su contraseña desde la pantalla de acceso.
-            </p>
-          </div>
+          <p className="text-xs text-muted-foreground">
+            Al crearlo verás una contraseña provisional para entregársela. La primera vez que entre
+            tendrá que cambiarla por la suya.
+          </p>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={onClose} disabled={create.isPending}>
               Cancelar

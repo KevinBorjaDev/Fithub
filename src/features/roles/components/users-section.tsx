@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Search, UserPlus } from "lucide-react";
+import { KeyRound, Search, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
@@ -22,12 +22,22 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Switch } from "@/components/ui/switch";
 import { ADMIN_ROLE } from "@/features/auth/permissions";
-import { updateProfile, type Profile } from "@/features/profiles/api";
+import type { Profile } from "@/features/profiles/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
-import { profileKeys } from "@/features/profiles/queries";
-import { assignRole, type Role, type RoleAssignment } from "@/features/roles/api";
+import { UserStatusSelect } from "@/features/profiles/components/user-status";
+import { useChangeUserStatus } from "@/features/profiles/use-change-user-status";
+import { PENDING_STATUS } from "@/features/profiles/status";
+import {
+  assignRole,
+  resetProvisionalPassword,
+  type Role,
+  type RoleAssignment,
+} from "@/features/roles/api";
+import {
+  CredentialsDialog,
+  type Credentials,
+} from "@/features/roles/components/credentials-dialog";
 import { CreateUserDialog } from "@/features/roles/components/create-user-dialog";
 import { roleKeys } from "@/features/roles/queries";
 import { errorMessage } from "@/lib/errors";
@@ -48,10 +58,10 @@ export function UsersSection({
   profiles: Profile[];
   currentUserId: string | null;
 }) {
-  const qc = useQueryClient();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState(ALL_ROLES);
   const [creating, setCreating] = useState(false);
+  const [credentials, setCredentials] = useState<Credentials | null>(null);
   const [change, setChange] = useState<{ profile: Profile; role: Role } | null>(null);
 
   const roleByUser = useMemo(
@@ -70,13 +80,10 @@ export function UsersSection({
     );
   }, [profiles, roleByUser, roleFilter, search]);
 
-  const toggleActive = useMutation({
-    mutationFn: ({ id, is_active }: { id: string; is_active: boolean }) =>
-      updateProfile(id, { is_active }),
-    onSuccess: (_data, { is_active }) => {
-      toast.success(is_active ? "Usuario activado" : "Usuario desactivado");
-      qc.invalidateQueries({ queryKey: profileKeys.all });
-    },
+  const changeStatus = useChangeUserStatus();
+  const resetPassword = useMutation({
+    mutationFn: (p: Profile) => resetProvisionalPassword(p.id),
+    onSuccess: (password, p) => setCredentials({ email: p.email ?? "", password }),
     onError: (err) => toast.error(errorMessage(err)),
   });
 
@@ -157,23 +164,45 @@ export function UsersSection({
                       ))}
                     </SelectContent>
                   </Select>
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                    Acceso
-                    {/* Un admin siempre entra: desactivarlo no tendría efecto. */}
-                    <Switch
-                      aria-label={`Acceso de ${displayName(p)}`}
-                      checked={role === ADMIN_ROLE || p.is_active}
-                      disabled={role === ADMIN_ROLE || toggleActive.isPending}
-                      onCheckedChange={(is_active) => toggleActive.mutate({ id: p.id, is_active })}
-                    />
-                  </label>
+                  {p.status === PENDING_STATUS && (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      aria-label={`Generar otra contraseña provisional para ${displayName(p)}`}
+                      onClick={() => resetPassword.mutate(p)}
+                      disabled={resetPassword.isPending}
+                    >
+                      <KeyRound className="h-4 w-4" aria-hidden />
+                      Nueva contraseña
+                    </Button>
+                  )}
+                  {/* La BD impide dejar sin acceso a un admin: antes hay que cambiarle el rol. */}
+                  <UserStatusSelect
+                    label={`Estado de ${displayName(p)}`}
+                    value={p.status}
+                    onChange={(status) => changeStatus.mutate({ id: p.id, status })}
+                    disabled={role === ADMIN_ROLE || changeStatus.isPending}
+                    className="w-36"
+                  />
                 </li>
               );
             })}
           </ul>
         )}
       </CardContent>
-      {creating && <CreateUserDialog roles={roles} onClose={() => setCreating(false)} />}
+      {creating && (
+        <CreateUserDialog
+          roles={roles}
+          onClose={() => setCreating(false)}
+          onCreated={(created) => {
+            setCreating(false);
+            setCredentials(created);
+          }}
+        />
+      )}
+      {credentials && (
+        <CredentialsDialog credentials={credentials} onClose={() => setCredentials(null)} />
+      )}
       {change && (
         <ChangeRoleDialog
           profile={change.profile}

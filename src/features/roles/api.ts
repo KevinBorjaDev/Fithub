@@ -148,30 +148,30 @@ export async function fetchRoleAssignments(): Promise<RoleAssignment[]> {
 }
 
 /**
- * Crea una cuenta del equipo con su rol. Lo hace la Edge Function `create-user`, porque crear
- * cuentas ajenas necesita la clave de servicio, que no puede estar en el navegador.
+ * Llama a la Edge Function `create-user` y devuelve la contraseña provisional. Crear cuentas
+ * ajenas necesita la clave de servicio, que no puede estar en el navegador.
  */
-export async function createUser(input: {
-  fullName: string;
-  email: string;
-  password: string;
-  role: string;
-}) {
-  const { error } = await supabase.functions.invoke("create-user", {
-    body: {
-      full_name: input.fullName,
-      email: input.email,
-      password: input.password,
-      role: input.role,
-    },
+async function callCreateUser(body: Record<string, string>): Promise<string> {
+  const { data, error } = await supabase.functions.invoke<{ password: string }>("create-user", {
+    body,
   });
-  if (!error) return;
+  if (data?.password) return data.password;
   if (error instanceof FunctionsHttpError) {
     // El motivo viene en el cuerpo de la respuesta, no en el mensaje del error.
-    const body = await (error.context as Response).json().catch(() => null);
-    throw new Error(body?.error ?? "No se pudo crear el usuario");
+    const response = await (error.context as Response).json().catch(() => null);
+    throw new Error(response?.error ?? "No se pudo completar la operación");
   }
   throw new Error("No se pudo contactar con el servidor. Inténtalo de nuevo.");
+}
+
+/** Crea una cuenta del equipo, pendiente y con su rol. Devuelve su contraseña provisional. */
+export function createUser(input: { fullName: string; email: string; role: string }) {
+  return callCreateUser({ full_name: input.fullName, email: input.email, role: input.role });
+}
+
+/** Genera otra contraseña provisional para una cuenta que sigue pendiente. */
+export function resetProvisionalPassword(userId: string) {
+  return callCreateUser({ reset_user_id: userId });
 }
 
 /** Cada usuario tiene un solo rol: asignar uno reemplaza al que tenía. */

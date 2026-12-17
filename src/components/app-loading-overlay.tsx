@@ -1,4 +1,3 @@
-import { useIsMutating } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
@@ -6,34 +5,7 @@ import { LOADING_LOGO_URL } from "@/lib/assets";
 import { useAuth } from "@/hooks/use-auth";
 import { cn } from "@/lib/utils";
 
-type AppLoadingEvent = CustomEvent<{ label?: string }>;
-
-function useManualLoading() {
-  const [manualCount, setManualCount] = useState(0);
-  const [label, setLabel] = useState("Cargando tu plataforma…");
-
-  useEffect(() => {
-    const start = (event: Event) => {
-      const detail = (event as AppLoadingEvent).detail;
-      setLabel(detail?.label ?? "Cargando tu plataforma…");
-      setManualCount((count) => count + 1);
-    };
-
-    const end = () => {
-      setManualCount((count) => Math.max(0, count - 1));
-    };
-
-    window.addEventListener("dr-loading-start", start);
-    window.addEventListener("dr-loading-end", end);
-
-    return () => {
-      window.removeEventListener("dr-loading-start", start);
-      window.removeEventListener("dr-loading-end", end);
-    };
-  }, []);
-
-  return { isManualLoading: manualCount > 0, label };
-}
+const LABEL = "Cargando tu plataforma…";
 
 function useSmoothOverlay(active: boolean) {
   const [rendered, setRendered] = useState(active);
@@ -63,15 +35,22 @@ function useSmoothOverlay(active: boolean) {
   return { rendered, leaving };
 }
 
+/**
+ * Pantalla de carga del arranque: al abrir la app y al iniciar sesión, mientras se resuelven el
+ * usuario y sus permisos. Los guardados y los cambios de página no la muestran: cada pantalla
+ * indica su propio progreso.
+ */
 export function AppLoadingOverlay() {
   const { loading } = useAuth();
-  const mutatingCount = useIsMutating();
   const routerBusy = useRouterState({
     select: (state) => state.status === "pending" || state.isLoading || state.isTransitioning,
   });
-  const { isManualLoading, label } = useManualLoading();
-  const active = loading || routerBusy || mutatingCount > 0 || isManualLoading;
-  const { rendered, leaving } = useSmoothOverlay(active);
+  const [started, setStarted] = useState(false);
+  useEffect(() => {
+    if (!loading && !routerBusy) setStarted(true);
+  }, [loading, routerBusy]);
+
+  const { rendered, leaving } = useSmoothOverlay(loading || (!started && routerBusy));
 
   if (!rendered) return null;
 
@@ -83,7 +62,7 @@ export function AppLoadingOverlay() {
       )}
       role="status"
       aria-live="polite"
-      aria-label={label}
+      aria-label={LABEL}
     >
       <div className="absolute inset-0 bg-background/75 backdrop-blur-xl" />
       <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,color-mix(in_oklab,var(--primary)_16%,transparent),transparent_48%)]" />
@@ -103,7 +82,7 @@ export function AppLoadingOverlay() {
           <div className="app-loading-bar h-full w-2/5 rounded-full" />
         </div>
 
-        <p className="text-sm font-medium text-foreground/90">{label}</p>
+        <p className="text-sm font-medium text-foreground/90">{LABEL}</p>
       </div>
     </div>
   );

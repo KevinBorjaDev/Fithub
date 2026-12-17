@@ -1,4 +1,4 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -29,7 +29,6 @@ export const Route = createFileRoute("/reset-password")({
 const passwordSchema = z.string().min(8, "Mínimo 8 caracteres").max(72);
 
 function ResetPasswordPage() {
-  const navigate = useNavigate();
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +46,8 @@ function ResetPasswordPage() {
       setBusy(false);
     }
     toast.success("Contraseña actualizada");
-    navigate({ to: "/dashboard" });
+    // Carga completa: si la cuenta estaba pendiente, sus permisos y su perfil acaban de cambiar.
+    window.location.assign("/dashboard");
   };
 
   return (
