@@ -220,11 +220,16 @@ Supabase; los tipos generados coinciden con los del código. Falta probarlo en e
       `create-user`: el admin recibe una contraseña provisional y la persona la cambia al entrar.
       Se descartó la invitación por correo porque exige configurar un SMTP.
 - [x] Editar nombre y correo de los usuarios del equipo, con la misma función.
-- [ ] Desplegar la función: `npx supabase functions deploy create-user --use-api`. El script de
-      alta de instancias también debe hacerlo.
+- [x] Función `create-user` desplegada y `20261217040000_custom_features.sql` aplicada. El script de
+      alta de instancias también debe desplegar la función.
+- [ ] Probar en el navegador: crear un usuario, entrar con la contraseña provisional y cambiarla;
+      editar nombre y correo; tabla de roles, ventana de accesos y funcionalidades.
+- [ ] Mostrar solo pacientes en el panel, el calendario, las encuestas y los selectores: hoy
+      incluyen al admin y al equipo. Necesita una migración, porque los asistentes no pueden
+      consultar el rol de los demás.
 - [ ] Antes de producción: SMTP propio. Sin él no funciona «olvidé mi contraseña».
-- [ ] Aplicar `20261217040000_custom_features.sql` (`npx supabase db push --remote`) y probar
-      usuarios, roles y funcionalidades en el navegador.
+- [ ] Antes de producción: consentimiento para tratar datos de salud al registrarse
+      (`supabase/README.md`, paso 4).
 - [x] Estados de usuario (2026-12-17): la tabla `user_statuses` reemplaza a `is_active`. El equipo
       sin acceso pierde sus permisos también en la BD. De paso se arreglan los recordatorios
       diarios, que fallaban desde la migración de roles (usaban el tipo `app_role`, ya borrado).
