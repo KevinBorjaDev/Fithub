@@ -1,16 +1,36 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
 import type { Session, User } from "@supabase/supabase-js";
-import { supabase } from "@/integrations/supabase/client";
-
-type AppRole = "admin" | "patient";
+import {
+  fetchMyPermissions,
+  fetchUserRoles,
+  getSession,
+  onSessionChange,
+  signOut as authSignOut,
+  type AppRole,
+} from "@/features/auth/api";
+import { ADMIN_ROLE, type Permission } from "@/features/auth/permissions";
 
 interface AuthContextValue {
   session: Session | null;
   user: User | null;
   roles: AppRole[];
+  /** Permisos efectivos (los calcula la BD a partir de los roles). */
+  permissions: ReadonlySet<Permission>;
   loading: boolean;
   signOut: () => Promise<void>;
+  /** Dueño del consultorio: tiene todos los permisos y es el único que gestiona roles. */
   isAdmin: boolean;
+  /** Personal del consultorio: tiene al menos un permiso (admin, asistentes, etc.). */
+  isStaff: boolean;
+  can: (permission: Permission) => boolean;
 }
 
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
@@ -18,52 +38,53 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [roles, setRoles] = useState<AppRole[]>([]);
+  const [permissionList, setPermissionList] = useState<Permission[]>([]);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [rolesLoading, setRolesLoading] = useState(true);
   const [rolesUserId, setRolesUserId] = useState<string | null>(null);
 
   useEffect(() => {
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, s) => {
+    const unsubscribe = onSessionChange(setSession);
+    getSession().then((s) => {
       setSession(s);
-    });
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
       setSessionLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
+    return unsubscribe;
   }, []);
 
+  const sessionUserId = session?.user?.id ?? null;
+
   useEffect(() => {
-    if (!session?.user) {
+    if (!sessionUserId) {
       setRoles([]);
+      setPermissionList([]);
       setRolesUserId(null);
       setRolesLoading(false);
       return;
     }
-    const userId = session.user.id;
+    const userId = sessionUserId;
     setRolesLoading(true);
-    supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", userId)
-      .then(({ data, error }) => {
-        if (error) {
-          setRoles([]);
-          setRolesUserId(null);
-          setRolesLoading(false);
-          return;
-        }
-        setRoles((data ?? []).map((r) => r.role as AppRole));
+    Promise.all([fetchUserRoles(userId), fetchMyPermissions()]).then(
+      ([userRoles, userPermissions]) => {
+        setRoles(userRoles);
+        setPermissionList(userPermissions);
         setRolesUserId(userId);
         setRolesLoading(false);
-      });
-  }, [session?.user?.id]);
+      },
+      () => {
+        setRoles([]);
+        setPermissionList([]);
+        setRolesUserId(null);
+        setRolesLoading(false);
+      },
+    );
+  }, [sessionUserId]);
 
   const rolesReadyForSession = !session?.user || rolesUserId === session.user.id;
 
-  const signOut = async () => {
-    await supabase.auth.signOut();
-  };
+  const signOut = () => authSignOut();
+  const permissions = useMemo(() => new Set(permissionList), [permissionList]);
+  const can = useCallback((p: Permission) => permissions.has(p), [permissions]);
 
   return (
     <AuthContext.Provider
@@ -73,7 +94,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         roles,
         loading: sessionLoading || (!!session?.user && (rolesLoading || !rolesReadyForSession)),
         signOut,
-        isAdmin: roles.includes("admin"),
+        permissions,
+        isAdmin: roles.includes(ADMIN_ROLE),
+        isStaff: permissions.size > 0,
+        can,
       }}
     >
       {children}

@@ -1,1 +1,6 @@
-project_id = "whhmpzkmkdjsqypjewbw"
+project_id = "rhismvrdzsvnuveihwpw"
+
+# La propia función valida la sesión con auth.getUser() y exige el rol admin. La comprobación
+# previa de la plataforma rechaza los tokens firmados con las claves asimétricas nuevas.
+[functions.create-user]
+verify_jwt = false

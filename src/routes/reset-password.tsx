@@ -3,7 +3,8 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 
-import { supabase } from "@/integrations/supabase/client";
+import { updatePassword } from "@/features/auth/api";
+import { errorMessage } from "@/lib/errors";
 import { BrandLogo } from "@/components/brand-logo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -37,9 +38,14 @@ function ResetPasswordPage() {
     const res = passwordSchema.safeParse(password);
     if (!res.success) return toast.error(res.error.issues[0].message);
     setBusy(true);
-    const { error } = await supabase.auth.updateUser({ password: res.data });
-    setBusy(false);
-    if (error) return toast.error(error.message);
+    try {
+      await updatePassword(res.data);
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return;
+    } finally {
+      setBusy(false);
+    }
     toast.success("Contraseña actualizada");
     navigate({ to: "/dashboard" });
   };

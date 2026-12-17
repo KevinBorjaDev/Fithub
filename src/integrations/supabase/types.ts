@@ -4,7 +4,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.5";
+    PostgrestVersion: "14.17";
   };
   public: {
     Tables: {
@@ -31,7 +31,6 @@ export type Database = {
           s_pectoral: number | null;
           s_quadriceps: number | null;
           s_subscapular: number | null;
-          s_supraileac: number | null;
           s_suprailiac: number | null;
           s_supraspinal: number | null;
           s_triceps: number | null;
@@ -40,6 +39,7 @@ export type Database = {
           user_id: string;
           weight_kg: number | null;
         };
+        ComputedFields: never;
         Insert: {
           age?: number | null;
           created_at?: string;
@@ -62,7 +62,6 @@ export type Database = {
           s_pectoral?: number | null;
           s_quadriceps?: number | null;
           s_subscapular?: number | null;
-          s_supraileac?: number | null;
           s_suprailiac?: number | null;
           s_supraspinal?: number | null;
           s_triceps?: number | null;
@@ -93,7 +92,6 @@ export type Database = {
           s_pectoral?: number | null;
           s_quadriceps?: number | null;
           s_subscapular?: number | null;
-          s_supraileac?: number | null;
           s_suprailiac?: number | null;
           s_supraspinal?: number | null;
           s_triceps?: number | null;
@@ -119,6 +117,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           category: Database["public"]["Enums"]["document_category"];
           created_at?: string;
@@ -149,6 +148,31 @@ export type Database = {
         };
         Relationships: [];
       };
+      features: {
+        Row: {
+          description: string;
+          is_system: boolean;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          description: string;
+          is_system?: boolean;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        Update: {
+          description?: string;
+          is_system?: boolean;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
       material_categories: {
         Row: {
           created_at: string;
@@ -157,6 +181,7 @@ export type Database = {
           name: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -184,6 +209,7 @@ export type Database = {
           storage_path: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           field_key: string;
@@ -215,6 +241,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           description?: string | null;
@@ -235,15 +262,16 @@ export type Database = {
       };
       monthly_surveys: {
         Row: {
-          answers: Json;
+          answers: NonNullable<Json>;
           completed_at: string | null;
           created_at: string;
           id: string;
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
-          answers?: Json;
+          answers?: NonNullable<Json>;
           completed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -251,7 +279,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
-          answers?: Json;
+          answers?: NonNullable<Json>;
           completed_at?: string | null;
           created_at?: string;
           id?: string;
@@ -271,6 +299,7 @@ export type Database = {
           type: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           body?: string | null;
           created_at?: string;
@@ -304,6 +333,7 @@ export type Database = {
           storage_path: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           caption?: string | null;
           created_at?: string;
@@ -328,9 +358,9 @@ export type Database = {
       };
       nutri_profile: {
         Row: {
-          academic_items: Json;
+          academic_items: NonNullable<Json>;
           academic_title: string;
-          athletes_items: Json;
+          athletes_items: NonNullable<Json>;
           athletes_title: string;
           created_at: string;
           cta_label: string;
@@ -341,13 +371,13 @@ export type Database = {
           name: string;
           panel_title: string;
           personal_body: string | null;
-          personal_items: Json;
+          personal_items: NonNullable<Json>;
           personal_title: string;
           photo_path: string | null;
-          professional_items: Json;
+          professional_items: NonNullable<Json>;
           professional_title: string;
           role_title: string;
-          section_order: Json;
+          section_order: NonNullable<Json>;
           updated_at: string;
           updated_by: string | null;
           who_body: string | null;
@@ -355,10 +385,11 @@ export type Database = {
           why_body: string | null;
           why_title: string;
         };
+        ComputedFields: never;
         Insert: {
-          academic_items?: Json;
+          academic_items?: NonNullable<Json>;
           academic_title?: string;
-          athletes_items?: Json;
+          athletes_items?: NonNullable<Json>;
           athletes_title?: string;
           created_at?: string;
           cta_label?: string;
@@ -369,13 +400,13 @@ export type Database = {
           name?: string;
           panel_title?: string;
           personal_body?: string | null;
-          personal_items?: Json;
+          personal_items?: NonNullable<Json>;
           personal_title?: string;
           photo_path?: string | null;
-          professional_items?: Json;
+          professional_items?: NonNullable<Json>;
           professional_title?: string;
           role_title?: string;
-          section_order?: Json;
+          section_order?: NonNullable<Json>;
           updated_at?: string;
           updated_by?: string | null;
           who_body?: string | null;
@@ -384,9 +415,9 @@ export type Database = {
           why_title?: string;
         };
         Update: {
-          academic_items?: Json;
+          academic_items?: NonNullable<Json>;
           academic_title?: string;
-          athletes_items?: Json;
+          athletes_items?: NonNullable<Json>;
           athletes_title?: string;
           created_at?: string;
           cta_label?: string;
@@ -397,13 +428,13 @@ export type Database = {
           name?: string;
           panel_title?: string;
           personal_body?: string | null;
-          personal_items?: Json;
+          personal_items?: NonNullable<Json>;
           personal_title?: string;
           photo_path?: string | null;
-          professional_items?: Json;
+          professional_items?: NonNullable<Json>;
           professional_title?: string;
           role_title?: string;
-          section_order?: Json;
+          section_order?: NonNullable<Json>;
           updated_at?: string;
           updated_by?: string | null;
           who_body?: string | null;
@@ -424,6 +455,7 @@ export type Database = {
           uploaded_by: string | null;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -446,6 +478,42 @@ export type Database = {
         };
         Relationships: [];
       };
+      permissions: {
+        Row: {
+          action: string;
+          description: string;
+          feature: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          action: string;
+          description: string;
+          feature: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        Update: {
+          action?: string;
+          description?: string;
+          feature?: string;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "permissions_feature_fkey";
+            columns: ["feature"];
+            isOneToOne: false;
+            referencedRelation: "features";
+            referencedColumns: ["key"];
+          },
+        ];
+      };
       photo_reference: {
         Row: {
           created_at: string;
@@ -458,6 +526,7 @@ export type Database = {
           updated_at: string;
           updated_by: string | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -489,6 +558,7 @@ export type Database = {
           session_date: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
@@ -515,6 +585,7 @@ export type Database = {
           updated_at: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           angle: Database["public"]["Enums"]["photo_angle"];
           created_at?: string;
@@ -565,6 +636,7 @@ export type Database = {
           updated_at: string;
           weight_kg: number | null;
         };
+        ComputedFields: never;
         Insert: {
           avatar_url?: string | null;
           birth_date?: string | null;
@@ -618,6 +690,7 @@ export type Database = {
           updated_at: string;
           uploaded_by: string;
         };
+        ComputedFields: never;
         Insert: {
           category: string;
           created_at?: string;
@@ -660,6 +733,65 @@ export type Database = {
           },
         ];
       };
+      role_permissions: {
+        Row: {
+          permission: string;
+          role: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          permission: string;
+          role: string;
+        };
+        Update: {
+          permission?: string;
+          role?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "role_permissions_permission_fkey";
+            columns: ["permission"];
+            isOneToOne: false;
+            referencedRelation: "permissions";
+            referencedColumns: ["key"];
+          },
+          {
+            foreignKeyName: "role_permissions_role_fkey";
+            columns: ["role"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["key"];
+          },
+        ];
+      };
+      roles: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          is_system: boolean;
+          key: string;
+          name: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          is_system?: boolean;
+          key: string;
+          name: string;
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          is_system?: boolean;
+          key?: string;
+          name?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       social_video_categories: {
         Row: {
           created_at: string;
@@ -668,6 +800,7 @@ export type Database = {
           name: string;
           updated_at: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by: string;
@@ -695,6 +828,7 @@ export type Database = {
           updated_at: string;
           url: string;
         };
+        ComputedFields: never;
         Insert: {
           category_id: string;
           created_at?: string;
@@ -736,6 +870,7 @@ export type Database = {
           updated_at: string;
           week_number: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           day_number: number;
@@ -784,6 +919,7 @@ export type Database = {
           video_url: string | null;
           warmup_sets: number;
         };
+        ComputedFields: never;
         Insert: {
           comment?: string | null;
           completed_at?: string | null;
@@ -842,6 +978,7 @@ export type Database = {
           user_id: string;
           weeks_count: number;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           created_by?: string | null;
@@ -877,20 +1014,21 @@ export type Database = {
           day_id: string | null;
           day_number: number;
           day_type: string | null;
-          exercises: Json;
+          exercises: NonNullable<Json>;
           id: string;
           plan_id: string;
           total_load: number;
           user_id: string;
           week_number: number;
         };
+        ComputedFields: never;
         Insert: {
           completed_at?: string;
           created_at?: string;
           day_id?: string | null;
           day_number: number;
           day_type?: string | null;
-          exercises?: Json;
+          exercises?: NonNullable<Json>;
           id?: string;
           plan_id: string;
           total_load?: number;
@@ -903,7 +1041,7 @@ export type Database = {
           day_id?: string | null;
           day_number?: number;
           day_type?: string | null;
-          exercises?: Json;
+          exercises?: NonNullable<Json>;
           id?: string;
           plan_id?: string;
           total_load?: number;
@@ -938,6 +1076,7 @@ export type Database = {
           updated_at: string;
           weight: number | null;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           exercise_id: string;
@@ -972,38 +1111,57 @@ export type Database = {
         Row: {
           created_at: string;
           id: string;
-          role: Database["public"]["Enums"]["app_role"];
+          role: string;
           user_id: string;
         };
+        ComputedFields: never;
         Insert: {
           created_at?: string;
           id?: string;
-          role: Database["public"]["Enums"]["app_role"];
+          role: string;
           user_id: string;
         };
         Update: {
           created_at?: string;
           id?: string;
-          role?: Database["public"]["Enums"]["app_role"];
+          role?: string;
           user_id?: string;
         };
-        Relationships: [];
+        Relationships: [
+          {
+            foreignKeyName: "user_roles_role_fkey";
+            columns: ["role"];
+            isOneToOne: false;
+            referencedRelation: "roles";
+            referencedColumns: ["key"];
+          },
+        ];
       };
     };
     Views: {
       [_ in never]: never;
     };
     Functions: {
-      has_role: {
-        Args: {
-          _role: Database["public"]["Enums"]["app_role"];
-          _user_id: string;
-        };
+      create_feature: {
+        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Returns: undefined;
+      };
+      has_permission: {
+        Args: { _permission: string; _user_id: string };
         Returns: boolean;
+      };
+      has_role: { Args: { _role: string; _user_id: string }; Returns: boolean };
+      my_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
+      set_feature_actions: {
+        Args: { _actions: string[]; _key: string; _name: string };
+        Returns: undefined;
+      };
+      update_feature: {
+        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Returns: undefined;
       };
     };
     Enums: {
-      app_role: "admin" | "patient";
       document_category:
         | "examenes_laboratorio"
         | "examen_bioimpedancia"
@@ -1134,7 +1292,6 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["admin", "patient"],
       document_category: [
         "examenes_laboratorio",
         "examen_bioimpedancia",
