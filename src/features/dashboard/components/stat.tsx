@@ -1,12 +1,15 @@
 export function Stat({
   label,
   value,
+  detail,
   icon,
   className,
   wrap,
 }: {
   label: string;
   value: string;
+  /** Texto secundario bajo el valor. */
+  detail?: string;
   icon?: React.ReactNode;
   className?: string;
   wrap?: boolean;
@@ -22,6 +25,7 @@ export function Stat({
       >
         {value}
       </div>
+      {detail && <p className="mt-0.5 text-xs text-muted-foreground">{detail}</p>}
     </div>
   );
 }

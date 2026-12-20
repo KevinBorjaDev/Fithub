@@ -8,6 +8,7 @@ import { WeeklyReminder } from "@/features/dashboard/components/weekly-reminder"
 import { calcAge, calcBMI, daysUntil } from "@/features/dashboard/utils";
 import { ModuleCard } from "@/features/modules/components/module-card";
 import { MODULES } from "@/features/modules/modules";
+import { useGoal, useSport } from "@/features/catalogs/use-catalog-item";
 import { usePatient } from "@/features/patients/queries";
 import { uploadAvatar } from "@/features/profiles/api";
 import { useAvatarUrl } from "@/features/profiles/use-avatar-url";
@@ -28,6 +29,8 @@ export function DashboardPage() {
   const { data: profile } = useProfile(user?.id);
   // Solo los pacientes tienen ficha: al equipo no se le muestran programa ni medidas.
   const { data: patient } = usePatient(user?.id);
+  const goal = useGoal()(patient?.goal);
+  const sport = useSport()(patient?.sport);
 
   // avatar_url puede ser una URL externa (p. ej. la foto de Google) o una ruta del bucket.
   const avatarSrc = useAvatarUrl(profile?.avatar_url);
@@ -216,14 +219,15 @@ export function DashboardPage() {
                   <Stat label="IMC" value={bmi ?? "—"} />
                   <Stat
                     label="Deporte"
-                    value={patient?.sport ?? "—"}
+                    value={sport?.name ?? "—"}
                     icon={<Trophy className="h-3 w-3" />}
                     className="col-span-2"
                     wrap
                   />
                   <Stat
                     label="Objetivo"
-                    value={patient?.goal ?? "—"}
+                    value={goal?.name ?? "—"}
+                    detail={goal?.description}
                     icon={<Target className="h-3 w-3" />}
                     className="col-span-2"
                     wrap

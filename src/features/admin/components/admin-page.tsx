@@ -1,5 +1,5 @@
 import { useNavigate } from "@tanstack/react-router";
-import { UserCog, Users } from "lucide-react";
+import { ListChecks, UserCog, Users } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { LoadingState, QueryErrorState } from "@/components/query-states";
@@ -15,6 +15,8 @@ export function AdminPage() {
   const { can, isAdmin, loading } = useAuth();
   const canView = can("patients.view");
   const canEdit = can("patients.edit");
+  const canCatalogs = can("catalogs.edit") || can("catalogs.delete");
+  const cards = 1 + Number(isAdmin) + Number(canCatalogs);
   const navigate = useNavigate();
   const [editing, setEditing] = useState<Patient | null>(null);
 
@@ -37,7 +39,9 @@ export function AdminPage() {
         </p>
       </div>
 
-      <div className={cn("grid gap-4", isAdmin && "md:grid-cols-2")}>
+      <div
+        className={cn("grid gap-4", cards > 1 && "md:grid-cols-2", cards > 2 && "lg:grid-cols-3")}
+      >
         <AdminModuleCard
           to="/admin-patients"
           icon={Users}
@@ -50,6 +54,14 @@ export function AdminPage() {
             icon={UserCog}
             title="Administrar usuarios"
             description="Administradores y equipo: roles, permisos y acceso."
+          />
+        )}
+        {canCatalogs && (
+          <AdminModuleCard
+            to="/admin-catalogs"
+            icon={ListChecks}
+            title="Catálogos"
+            description="Listas de opciones: deportes y objetivos de los pacientes."
           />
         )}
       </div>

@@ -14,6 +14,7 @@ import {
 import { EditPatientDialog } from "@/features/admin/components/edit-patient-dialog";
 import { PatientModulesDialog } from "@/features/admin/components/patient-modules-dialog";
 import type { Patient } from "@/features/patients/api";
+import { useGoal, useSport } from "@/features/catalogs/use-catalog-item";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { UserStatusBadge, UserStatusSelect } from "@/features/profiles/components/user-status";
 import { useUserStatuses } from "@/features/profiles/queries";
@@ -52,6 +53,8 @@ export function PatientsSection({ patients, canEdit }: { patients: Patient[]; ca
   };
 
   const { data: statuses = [] } = useUserStatuses();
+  const goal = useGoal();
+  const sport = useSport();
   const changeStatus = useChangeUserStatus();
 
   const filtered = useMemo(() => {
@@ -60,9 +63,11 @@ export function PatientsSection({ patients, canEdit }: { patients: Patient[]; ca
       (p) =>
         (statusFilter === ALL_STATUSES || p.status === statusFilter) &&
         (!q ||
-          [p.full_name, p.email, p.sport, p.goal].some((v) => (v ?? "").toLowerCase().includes(q))),
+          [p.full_name, p.email, sport(p.sport)?.name, goal(p.goal)?.name].some((v) =>
+            (v ?? "").toLowerCase().includes(q),
+          )),
     );
-  }, [patients, search, statusFilter]);
+  }, [patients, search, statusFilter, goal, sport]);
 
   return (
     <Card>
@@ -77,7 +82,7 @@ export function PatientsSection({ patients, canEdit }: { patients: Patient[]; ca
               />
               <Input
                 aria-label="Buscar pacientes"
-                placeholder="Buscar por nombre, correo, deporte…"
+                placeholder="Buscar por nombre, correo, deporte, objetivo…"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 className="pl-8"
@@ -117,8 +122,12 @@ export function PatientsSection({ patients, canEdit }: { patients: Patient[]; ca
                   <div className="truncate text-xs text-muted-foreground">{p.email}</div>
                 </div>
                 <div className="hidden max-w-48 flex-col items-end text-xs text-muted-foreground lg:flex">
-                  <span className="max-w-full truncate">{p.sport || "Sin deporte"}</span>
-                  <span className="max-w-full truncate">{p.goal || "Sin objetivo"}</span>
+                  <span className="max-w-full truncate">
+                    {sport(p.sport)?.name ?? "Sin deporte"}
+                  </span>
+                  <span className="max-w-full truncate">
+                    {goal(p.goal)?.name ?? "Sin objetivo"}
+                  </span>
                 </div>
                 {canEdit ? (
                   <>

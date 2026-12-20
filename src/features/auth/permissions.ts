@@ -24,6 +24,8 @@ export const PERMISSIONS = [
   "library.delete",
   "site.edit",
   "site.delete",
+  "catalogs.edit",
+  "catalogs.delete",
 ] as const;
 
 export type Permission = (typeof PERMISSIONS)[number];

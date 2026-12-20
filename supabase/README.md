@@ -93,6 +93,8 @@ Del **equipo** (asistentes, nutricionistas asociados…) solo se guarda además 
 | Dato                                                              | Dónde                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
 | Fecha de nacimiento, talla, peso, deporte y objetivo              | `patients`                                          |
+| Cambios de objetivo, con fecha y autor                            | `patient_goal_history`                              |
+| Opciones de deporte y de objetivo                                 | `sports`, `goals`                                   |
 | Inicio y fin del programa, próxima consulta                       | `patients`                                          |
 | Medidas por fecha: sexo, edad, peso, talla, perímetros y pliegues | `anthropometric_measurements`                       |
 | Fotos de progreso y sus comentarios                               | `photo_sessions`, `photos`, bucket `patient-photos` |
@@ -139,6 +141,20 @@ correo, foto y estado) y además es **de un paciente o del equipo**, nunca de lo
 - Nadie crea ni borra fichas desde la app. El paciente puede editar la suya, salvo las fechas del
   programa y la próxima consulta.
 - Un dato nuevo del paciente va en `patients`; uno que tenga toda cuenta, en `profiles`.
+
+### Deportes y objetivos (catálogos)
+
+Migraciones `20261220160000_patient_goals.sql` y `20261220170000_catalogs.sql`. `patients.sport` y
+`patients.goal` apuntan a los catálogos `sports` y `goals` (clave, nombre y descripción; los
+objetivos además tienen orden). Un paciente tiene un deporte y un objetivo, o ninguno.
+
+- Se administran en _Catálogos_ (`/admin-catalogs`), con la funcionalidad `catalogs`: `catalogs.edit`
+  para crear y editar, `catalogs.delete` para eliminar. Todo usuario con sesión los lee.
+- La clave la genera la BD a partir del nombre («Básquet 3x3» → `basquet_3x3`) y no cambia al
+  renombrar. No puede haber dos opciones con el mismo nombre.
+- Una opción que use algún paciente, o que figure en el historial de objetivos, no se puede borrar.
+- Cada cambio de objetivo queda en `patient_goal_history`, que escribe un trigger y desde la app es
+  de solo lectura (el paciente ve el suyo; el equipo, con `patients.view`).
 
 ## Roles y permisos
 

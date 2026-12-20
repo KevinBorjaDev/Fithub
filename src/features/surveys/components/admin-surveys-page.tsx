@@ -12,6 +12,7 @@ import {
 } from "@/features/surveys/components/survey-detail-dialog";
 import { useAllCompletedSurveys } from "@/features/surveys/queries";
 import { useAuth } from "@/hooks/use-auth";
+import { useSport } from "@/features/catalogs/use-catalog-item";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
@@ -23,6 +24,7 @@ export function AdminSurveysPage() {
   const canView = can("surveys.view");
   const navigate = useNavigate();
   const [search, setSearch] = useState("");
+  const sport = useSport();
   const [openSurvey, setOpenSurvey] = useState<{ patient: PatientRow; survey: SurveyRow } | null>(
     null,
   );
@@ -54,11 +56,11 @@ export function AdminSurveysPage() {
           (p) =>
             (p.full_name ?? "").toLowerCase().includes(q) ||
             (p.email ?? "").toLowerCase().includes(q) ||
-            (p.sport ?? "").toLowerCase().includes(q),
+            (sport(p.sport)?.name ?? "").toLowerCase().includes(q),
         )
       : patients;
     return list.filter((p) => (byUser.get(p.id)?.length ?? 0) > 0 || !q);
-  }, [patients, byUser, search]);
+  }, [patients, byUser, search, sport]);
 
   if (loading) {
     return (

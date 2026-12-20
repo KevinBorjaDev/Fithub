@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
+import { useGoal, useSport } from "@/features/catalogs/use-catalog-item";
 import { usePatient } from "@/features/patients/queries";
 import {
   deleteSessionHistoryEntry,
@@ -50,6 +51,8 @@ export function SessionReport({
   const qc = useQueryClient();
   const { canDeleteHistory } = useTrainingAccess(plan);
   const { data: patient } = usePatient(plan.user_id);
+  const goalOf = useGoal();
+  const sportOf = useSport();
   const historyQuery = useSessionHistory(plan.id);
   const { data: history } = historyQuery;
 
@@ -160,8 +163,8 @@ export function SessionReport({
       doc.setDrawColor(220, 220, 220);
       doc.line(40, y - 8, pageW - 40, y - 8);
       const patientName = patient?.full_name?.trim() || "—";
-      const sport = patient?.sport?.trim() || "—";
-      const goal = patient?.goal?.trim() || "—";
+      const sport = sportOf(patient?.sport)?.name ?? "—";
+      const goal = goalOf(patient?.goal)?.name ?? "—";
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
       doc.text("Paciente:", 40, y + 8);

@@ -2,6 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { useSport } from "@/features/catalogs/use-catalog-item";
 import type { Patient } from "@/features/patients/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
@@ -17,6 +18,7 @@ export function ConsultationCalendar({
   /** Sin `onEdit` (usuario sin patients.edit) el calendario es solo de lectura. */
   onEdit?: (p: Patient) => void;
 }) {
+  const sport = useSport();
   const [month, setMonth] = useState<Date>(new Date());
   const [selected, setSelected] = useState<Date | undefined>(new Date());
 
@@ -127,7 +129,8 @@ export function ConsultationCalendar({
                         {p.full_name ?? "Sin nombre"}
                       </div>
                       <div className="text-xs text-muted-foreground">
-                        {format(parseISO(p.next_consultation_date!), "HH:mm")} h · {p.sport ?? "—"}
+                        {format(parseISO(p.next_consultation_date!), "HH:mm")} h ·{" "}
+                        {sport(p.sport)?.name ?? "—"}
                       </div>
                     </div>
                     {onEdit && (

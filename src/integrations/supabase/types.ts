@@ -173,6 +173,28 @@ export type Database = {
         };
         Relationships: [];
       };
+      goals: {
+        Row: {
+          description: string;
+          key: string;
+          name: string;
+          sort_order: number;
+        };
+        ComputedFields: never;
+        Insert: {
+          description?: string;
+          key?: string;
+          name: string;
+          sort_order?: number;
+        };
+        Update: {
+          description?: string;
+          key?: string;
+          name?: string;
+          sort_order?: number;
+        };
+        Relationships: [];
+      };
       material_categories: {
         Row: {
           created_at: string;
@@ -478,6 +500,53 @@ export type Database = {
         };
         Relationships: [];
       };
+      patient_goal_history: {
+        Row: {
+          changed_at: string;
+          changed_by: string | null;
+          goal: string | null;
+          id: number;
+          patient_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          changed_at?: string;
+          changed_by?: string | null;
+          goal?: string | null;
+          id?: never;
+          patient_id: string;
+        };
+        Update: {
+          changed_at?: string;
+          changed_by?: string | null;
+          goal?: string | null;
+          id?: never;
+          patient_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "patient_goal_history_changed_by_fkey";
+            columns: ["changed_by"];
+            isOneToOne: false;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "patient_goal_history_goal_fkey";
+            columns: ["goal"];
+            isOneToOne: false;
+            referencedRelation: "goals";
+            referencedColumns: ["key"];
+          },
+          {
+            foreignKeyName: "patient_goal_history_patient_id_fkey";
+            columns: ["patient_id"];
+            isOneToOne: false;
+            referencedRelation: "patients";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       patients: {
         Row: {
           birth_date: string | null;
@@ -521,11 +590,25 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "patients_goal_fkey";
+            columns: ["goal"];
+            isOneToOne: false;
+            referencedRelation: "goals";
+            referencedColumns: ["key"];
+          },
+          {
             foreignKeyName: "patients_id_fkey";
             columns: ["id"];
             isOneToOne: true;
             referencedRelation: "profiles";
             referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "patients_sport_fkey";
+            columns: ["sport"];
+            isOneToOne: false;
+            referencedRelation: "sports";
+            referencedColumns: ["key"];
           },
         ];
       };
@@ -894,6 +977,28 @@ export type Database = {
           },
         ];
       };
+      sports: {
+        Row: {
+          created_at: string;
+          description: string;
+          key: string;
+          name: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          description?: string;
+          key?: string;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string;
+          key?: string;
+          name?: string;
+        };
+        Relationships: [];
+      };
       training_days: {
         Row: {
           created_at: string;
@@ -1202,8 +1307,14 @@ export type Database = {
       [_ in never]: never;
     };
     Functions: {
+      catalog_key_base: { Args: { _name: string }; Returns: string };
       create_feature: {
-        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Args: {
+          _actions: string[];
+          _description: string;
+          _key: string;
+          _name: string;
+        };
         Returns: undefined;
       };
       has_permission: {
@@ -1213,13 +1324,21 @@ export type Database = {
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean };
       is_patient: { Args: { _user_id: string }; Returns: boolean };
       my_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
-      send_daily_reminder: { Args: { _body: string; _title: string }; Returns: undefined };
+      send_daily_reminder: {
+        Args: { _body: string; _title: string };
+        Returns: undefined;
+      };
       set_feature_actions: {
         Args: { _actions: string[]; _key: string; _name: string };
         Returns: undefined;
       };
       update_feature: {
-        Args: { _actions: string[]; _description: string; _key: string; _name: string };
+        Args: {
+          _actions: string[];
+          _description: string;
+          _key: string;
+          _name: string;
+        };
         Returns: undefined;
       };
     };

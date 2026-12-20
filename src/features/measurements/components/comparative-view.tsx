@@ -12,6 +12,7 @@ import {
 import { CompRow, ComparativeTable } from "@/features/measurements/components/comparative-table";
 import { todayISO } from "@/features/measurements/utils";
 import type { Patient } from "@/features/patients/api";
+import { useGoal, useSport } from "@/features/catalogs/use-catalog-item";
 import { LOGO_URL } from "@/lib/assets";
 import { formatDateShort } from "@/lib/dates";
 import { fetchImageAsDataUrl, lastTableEndY } from "@/lib/pdf";
@@ -22,6 +23,8 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 export function ComparativeView({ rows, patient }: { rows: Row[]; patient: Patient | null }) {
+  const goalOf = useGoal();
+  const sportOf = useSport();
   const sorted = useMemo(
     () => [...rows].sort((a, b) => a.measurement_date.localeCompare(b.measurement_date)),
     [rows],
@@ -127,8 +130,8 @@ export function ComparativeView({ rows, patient }: { rows: Row[]; patient: Patie
       doc.setFontSize(11);
       doc.setTextColor(20, 20, 20);
       const patientName = patient?.full_name?.trim() || "—";
-      const sport = patient?.sport?.trim() || "—";
-      const goal = patient?.goal?.trim() || "—";
+      const sport = sportOf(patient?.sport)?.name ?? "—";
+      const goal = goalOf(patient?.goal)?.name ?? "—";
       doc.text("Paciente:", 40, y + 8);
       doc.setFont("helvetica", "normal");
       doc.text(patientName, 105, y + 8);

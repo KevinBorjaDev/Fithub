@@ -4,6 +4,11 @@ import type { Tables } from "@/integrations/supabase/types";
 
 type PatientRecord = Tables<"patients">;
 
+/** Un cambio de objetivo, con el nombre de quien lo hizo si el usuario puede verlo. */
+export type GoalChange = Tables<"patient_goal_history"> & {
+  changed_by_profile: { full_name: string | null } | null;
+};
+
 /** Un paciente: su cuenta (nombre, correo, foto, estado) y su ficha. */
 export type Patient = Profile & Omit<PatientRecord, keyof Profile>;
 
@@ -13,6 +18,18 @@ const toPatient = ({ profile, ...record }: PatientRecord & { profile: Profile })
   ...record,
   ...profile,
 });
+
+/** Cambios de objetivo de un paciente, del más reciente al más antiguo. */
+export async function fetchGoalHistory(patientId: string): Promise<GoalChange[]> {
+  const { data, error } = await supabase
+    .from("patient_goal_history")
+    .select("*, changed_by_profile:profiles(full_name)")
+    .eq("patient_id", patientId)
+    .order("changed_at", { ascending: false })
+    .order("id", { ascending: false });
+  if (error) throw error;
+  return data ?? [];
+}
 
 /** Pacientes visibles para el usuario, por nombre y con los que no lo tienen al final. */
 export async function fetchPatients(): Promise<Patient[]> {

@@ -232,6 +232,15 @@ Supabase; los tipos generados coinciden con los del código. Falta probarlo en e
       panel, la agenda, las encuestas y los selectores muestran solo pacientes. 30 casos probados
       en PGlite. Detalle en `supabase/README.md` → "Pacientes y equipo".
 - [x] `20261219220000_patients_table.sql` aplicada; los tipos generados coinciden con los del repo.
+- [x] Objetivos del paciente como catálogo (2026-12-20): `goals` con 7 objetivos (nombre y
+      descripción) e historial de cambios en `patient_goal_history`. Los textos libres anteriores se
+      vaciaron. 30 casos probados en PGlite. Migración `20261220160000_patient_goals.sql`.
+- [x] `20261220160000_patient_goals.sql` aplicada; los tipos generados coinciden con los del repo.
+- [x] Catálogos editables (2026-12-20): deportes (`sports`, 18 sembrados) y objetivos se administran en
+      `/admin-catalogs` con la funcionalidad `catalogs` (editar / eliminar). Los deportes en texto libre
+      se vaciaron. Una opción en uso no se puede borrar. 54 casos probados en PGlite. Migración
+      `20261220170000_catalogs.sql`.
+- [x] `20261220170000_catalogs.sql` aplicada; los tipos generados coinciden con los del repo.
 - [ ] Volver a desplegar `create-user` y probar en el navegador guardar una ficha, cambiar un estado
       y entrar como asistente y como paciente.
 - [ ] Antes de producción: SMTP propio. Sin él no funciona «olvidé mi contraseña».

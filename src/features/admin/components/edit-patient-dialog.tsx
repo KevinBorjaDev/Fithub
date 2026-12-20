@@ -10,6 +10,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { patientSchema } from "@/features/admin/patient-schema";
 import { updatePatient, type Patient } from "@/features/patients/api";
+import { CatalogSelect } from "@/features/catalogs/components/catalog-select";
+import { GoalHistory } from "@/features/patients/components/goal-history";
 import { UserStatusSelect } from "@/features/profiles/components/user-status";
 import { profileKeys } from "@/features/profiles/queries";
 import { errorMessage } from "@/lib/errors";
@@ -66,9 +68,11 @@ export function EditPatientDialog({ patient, onClose }: { patient: Patient; onCl
             />
           </Field>
           <Field label="Deporte">
-            <Input
-              value={draft.sport ?? ""}
-              onChange={(e) => setDraft({ ...draft, sport: e.target.value || null })}
+            <CatalogSelect
+              kind="sports"
+              label="Deporte"
+              value={draft.sport}
+              onChange={(sport) => setDraft({ ...draft, sport })}
             />
           </Field>
           <Field label="Talla (cm)">
@@ -91,11 +95,16 @@ export function EditPatientDialog({ patient, onClose }: { patient: Patient; onCl
             />
           </Field>
           <Field label="Objetivo" className="col-span-2">
-            <Input
-              value={draft.goal ?? ""}
-              onChange={(e) => setDraft({ ...draft, goal: e.target.value || null })}
+            <CatalogSelect
+              kind="goals"
+              label="Objetivo"
+              value={draft.goal}
+              onChange={(goal) => setDraft({ ...draft, goal })}
             />
           </Field>
+          <div className="col-span-2">
+            <GoalHistory patientId={patient.id} />
+          </div>
           <Field label="Inicio del programa">
             <Input
               type="date"
