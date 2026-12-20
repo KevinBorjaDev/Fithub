@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useProfiles } from "@/features/profiles/queries";
+import { usePatients } from "@/features/patients/queries";
 import { createTrainingPlan } from "@/features/training/api";
 import { PlanEditor } from "@/features/training/components/plan-editor";
 import { trainingKeys, useTrainingPlan } from "@/features/training/queries";
@@ -35,7 +35,7 @@ export function TrainingPage() {
 
   const targetUserId = canView ? selectedPatient : (user?.id ?? null);
 
-  const { data: patients } = useProfiles({ enabled: canView });
+  const { data: patients } = usePatients({ enabled: canView });
 
   useEffect(() => {
     if (canView && !selectedPatient && patients && patients.length > 0) {

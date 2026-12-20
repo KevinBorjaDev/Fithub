@@ -52,8 +52,8 @@ de recuperación de contraseña (la app tiene una ruta `/reset-password`).
 
 ### 2. Primer usuario administrador
 
-El primer admin se crea a mano: registrar el usuario desde la app (queda con el rol
-`patient`) y luego cambiarle el rol a `admin` desde el SQL Editor:
+El primer admin se crea a mano: registrar el usuario desde la app (queda como paciente, con la
+ficha vacía) y luego darle el rol `admin` desde el SQL Editor, que lo pasa al equipo:
 
 ```sql
 insert into public.user_roles (user_id, role)
@@ -82,19 +82,18 @@ el consultorio debe informar a sus pacientes y contar con su consentimiento.
 | Correo (`email`)                 | Supabase Auth y `profiles`   | Igual que el nombre                            |
 | Contraseña                       | Supabase Auth, solo su hash  | La persona                                     |
 | Foto de perfil (`avatar_url`)    | `profiles`, bucket `avatars` | La persona, o su cuenta de Google. Opcional    |
-| Rol (`role`)                     | `user_roles`                 | Automático en pacientes; el admin en el resto  |
 | Estado (`status`)                | `profiles`                   | Automático; lo cambia quien edita pacientes    |
 | Fecha de alta y de último cambio | `profiles`                   | Automático                                     |
 | Avisos recibidos y si los leyó   | `notifications`              | Automático                                     |
 
-Al **equipo** (asistentes, nutricionistas asociados…) no se le pide nada más.
+Del **equipo** (asistentes, nutricionistas asociados…) solo se guarda además su rol (`user_roles`).
 
 **Solo pacientes:**
 
 | Dato                                                              | Dónde                                               |
 | ----------------------------------------------------------------- | --------------------------------------------------- |
-| Fecha de nacimiento, talla, peso, deporte y objetivo              | `profiles`                                          |
-| Inicio y fin del programa, próxima consulta                       | `profiles`                                          |
+| Fecha de nacimiento, talla, peso, deporte y objetivo              | `patients`                                          |
+| Inicio y fin del programa, próxima consulta                       | `patients`                                          |
 | Medidas por fecha: sexo, edad, peso, talla, perímetros y pliegues | `anthropometric_measurements`                       |
 | Fotos de progreso y sus comentarios                               | `photo_sessions`, `photos`, bucket `patient-photos` |
 | Exámenes, fichas y tratamientos, con sus comentarios              | `documents`, bucket `patient-documents`             |
@@ -123,20 +122,40 @@ Ocho buckets, todos **privados**. El acceso se resuelve con signed URLs
 
 No pasarlos a públicos: contienen fotos de pacientes y estudios médicos.
 
+## Pacientes y equipo
+
+Migración `20261219220000_patients_table.sql`. Toda cuenta tiene su fila en `profiles` (nombre,
+correo, foto y estado) y además es **de un paciente o del equipo**, nunca de los dos:
+
+| Cuenta   | La identifica          | Cómo se crea                        |
+| -------- | ---------------------- | ----------------------------------- |
+| Paciente | Su ficha en `patients` | Al registrarse desde la app         |
+| Equipo   | Su rol en `user_roles` | El admin, en _Administrar usuarios_ |
+
+- Toda cuenta nace como paciente. Al asignarle un rol, un trigger borra su ficha vacía. Si la ficha
+  ya tiene datos, rechaza el rol: esa persona necesita otra cuenta, con otro correo.
+- `patients.view` y `patients.edit` solo alcanzan a los perfiles de pacientes. Los del equipo los ve
+  y edita únicamente el admin.
+- Nadie crea ni borra fichas desde la app. El paciente puede editar la suya, salvo las fechas del
+  programa y la próxima consulta.
+- Un dato nuevo del paciente va en `patients`; uno que tenga toda cuenta, en `profiles`.
+
 ## Roles y permisos
+
+Los roles son solo del equipo.
 
 RBAC: **usuario → un rol → permisos**, y cada permiso es una **funcionalidad × acción**
 (`training.edit`). Migraciones `20261208210000_roles_permissions.sql`,
 `20261216224500_single_role_per_user.sql`, `20261216233000_rbac_features.sql` y
 `20261217040000_custom_features.sql`.
 
-| Tabla              | Qué guarda                                                                          |
-| ------------------ | ----------------------------------------------------------------------------------- |
-| `features`         | Funcionalidades: las de sistema (`training`, …) y las que crea el admin.            |
-| `permissions`      | Las acciones que existen en cada funcionalidad: `view`, `edit`, `delete`.           |
-| `roles`            | Roles del consultorio. `admin` y `patient` son de sistema; el admin crea los demás. |
-| `role_permissions` | Qué permisos incluye cada rol.                                                      |
-| `user_roles`       | Qué rol tiene cada usuario (uno solo: `UNIQUE (user_id)`).                          |
+| Tabla              | Qué guarda                                                                |
+| ------------------ | ------------------------------------------------------------------------- |
+| `features`         | Funcionalidades: las de sistema (`training`, …) y las que crea el admin.  |
+| `permissions`      | Las acciones que existen en cada funcionalidad: `view`, `edit`, `delete`. |
+| `roles`            | Roles del equipo. `admin` es de sistema; el admin crea los demás.         |
+| `role_permissions` | Qué permisos incluye cada rol.                                            |
+| `user_roles`       | Qué rol tiene cada usuario (uno solo: `UNIQUE (user_id)`).                |
 
 - Las políticas RLS preguntan `has_permission(auth.uid(), 'x.y')`, nunca por un rol.
 - `x.edit` incluye crear y subir. `x.delete` es independiente de `x.edit`. Cualquiera de las
@@ -145,8 +164,7 @@ RBAC: **usuario → un rol → permisos**, y cada permiso es una **funcionalidad
   `library` y `site` no tienen `view`: los ve cualquier usuario con sesión.
 - `admin` tiene todos los permisos sin asignárselos y es el **único** que gestiona usuarios y
   roles (no es un permiso asignable, para que nadie pueda escalar sus propios privilegios).
-- Cada usuario tiene **un solo rol**: nadie es admin y paciente a la vez. Asignar un rol
-  reemplaza al anterior.
+- Cada usuario del equipo tiene **un solo rol**. Asignar otro reemplaza al anterior.
 - Lo que cada paciente ve y gestiona de sí mismo lo dan las políticas de dueño
   (`auth.uid() = user_id`), no los roles.
 - **Archivos:** reemplazar uno borra el anterior. Por eso `x.edit` puede borrar de Storage los
@@ -191,7 +209,7 @@ provisional para entregársela a la persona. No se envía ningún correo. Los pa
 solos.
 
 - Lo hace la Edge Function `create-user`, porque crear cuentas ajenas necesita la clave de
-  servicio. Comprueba que quien llama sea `admin`, rechaza el rol `patient` y, si algo falla a
+  servicio. Comprueba que quien llama sea `admin` y que el rol exista. Si algo falla a
   medias, borra la cuenta nueva.
 - La cuenta queda `pending`, sin permisos, hasta que la persona entra y cambia la contraseña en
   `/activate-account`. La app la lleva siempre ahí.

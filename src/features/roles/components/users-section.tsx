@@ -22,7 +22,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ADMIN_ROLE, PATIENT_ROLE } from "@/features/auth/permissions";
+import { ADMIN_ROLE } from "@/features/auth/permissions";
 import type { Profile } from "@/features/profiles/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { UserStatusSelect } from "@/features/profiles/components/user-status";
@@ -47,7 +47,7 @@ const ALL_ROLES = "__all__";
 
 const displayName = (p: Profile) => p.full_name ?? p.email ?? "Usuario";
 
-/** Usuarios del equipo, con su rol y su estado. Los pacientes tienen su propia lista en el panel. */
+/** Usuarios del equipo, con su rol y su estado. Los pacientes tienen su propia pantalla. */
 export function UsersSection({
   roles,
   assignments,
@@ -56,6 +56,7 @@ export function UsersSection({
 }: {
   roles: Role[];
   assignments: RoleAssignment[];
+  /** Solo los del equipo. */
   profiles: Profile[];
   currentUserId: string | null;
 }) {
@@ -71,14 +72,10 @@ export function UsersSection({
     [assignments],
   );
 
-  // Nadie del equipo pasa a paciente desde aquí: desaparecería de la lista.
-  const teamRoles = roles.filter((r) => r.key !== PATIENT_ROLE);
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return profiles.filter(
       (p) =>
-        roleByUser.get(p.id) !== PATIENT_ROLE &&
         (roleFilter === ALL_ROLES || roleByUser.get(p.id) === roleFilter) &&
         (!q ||
           (p.full_name ?? "").toLowerCase().includes(q) ||
@@ -118,7 +115,7 @@ export function UsersSection({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value={ALL_ROLES}>Todos los roles</SelectItem>
-                {teamRoles.map((r) => (
+                {roles.map((r) => (
                   <SelectItem key={r.key} value={r.key}>
                     {r.name}
                   </SelectItem>
@@ -163,7 +160,7 @@ export function UsersSection({
                       <SelectValue placeholder="Sin rol" />
                     </SelectTrigger>
                     <SelectContent>
-                      {teamRoles.map((r) => (
+                      {roles.map((r) => (
                         <SelectItem key={r.key} value={r.key}>
                           {r.name}
                         </SelectItem>

@@ -24,6 +24,7 @@ import { Route as AuthenticatedDocumentsRouteImport } from './routes/_authentica
 import { Route as AuthenticatedDashboardRouteImport } from './routes/_authenticated.dashboard'
 import { Route as AuthenticatedAdminUsersRouteImport } from './routes/_authenticated.admin-users'
 import { Route as AuthenticatedAdminSurveysRouteImport } from './routes/_authenticated.admin-surveys'
+import { Route as AuthenticatedAdminPatientsRouteImport } from './routes/_authenticated.admin-patients'
 import { Route as AuthenticatedAdminNutriRouteImport } from './routes/_authenticated.admin-nutri'
 import { Route as AuthenticatedAdminRouteImport } from './routes/_authenticated.admin'
 
@@ -103,6 +104,12 @@ const AuthenticatedAdminSurveysRoute =
     path: '/admin-surveys',
     getParentRoute: () => AuthenticatedRoute,
   } as any)
+const AuthenticatedAdminPatientsRoute =
+  AuthenticatedAdminPatientsRouteImport.update({
+    id: '/admin-patients',
+    path: '/admin-patients',
+    getParentRoute: () => AuthenticatedRoute,
+  } as any)
 const AuthenticatedAdminNutriRoute = AuthenticatedAdminNutriRouteImport.update({
   id: '/admin-nutri',
   path: '/admin-nutri',
@@ -121,6 +128,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/admin-nutri': typeof AuthenticatedAdminNutriRoute
+  '/admin-patients': typeof AuthenticatedAdminPatientsRoute
   '/admin-surveys': typeof AuthenticatedAdminSurveysRoute
   '/admin-users': typeof AuthenticatedAdminUsersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -139,6 +147,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/admin': typeof AuthenticatedAdminRoute
   '/admin-nutri': typeof AuthenticatedAdminNutriRoute
+  '/admin-patients': typeof AuthenticatedAdminPatientsRoute
   '/admin-surveys': typeof AuthenticatedAdminSurveysRoute
   '/admin-users': typeof AuthenticatedAdminUsersRoute
   '/dashboard': typeof AuthenticatedDashboardRoute
@@ -159,6 +168,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/_authenticated/admin': typeof AuthenticatedAdminRoute
   '/_authenticated/admin-nutri': typeof AuthenticatedAdminNutriRoute
+  '/_authenticated/admin-patients': typeof AuthenticatedAdminPatientsRoute
   '/_authenticated/admin-surveys': typeof AuthenticatedAdminSurveysRoute
   '/_authenticated/admin-users': typeof AuthenticatedAdminUsersRoute
   '/_authenticated/dashboard': typeof AuthenticatedDashboardRoute
@@ -179,6 +189,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/admin-nutri'
+    | '/admin-patients'
     | '/admin-surveys'
     | '/admin-users'
     | '/dashboard'
@@ -197,6 +208,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/admin'
     | '/admin-nutri'
+    | '/admin-patients'
     | '/admin-surveys'
     | '/admin-users'
     | '/dashboard'
@@ -216,6 +228,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/_authenticated/admin'
     | '/_authenticated/admin-nutri'
+    | '/_authenticated/admin-patients'
     | '/_authenticated/admin-surveys'
     | '/_authenticated/admin-users'
     | '/_authenticated/dashboard'
@@ -343,6 +356,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminSurveysRouteImport
       parentRoute: typeof AuthenticatedRoute
     }
+    '/_authenticated/admin-patients': {
+      id: '/_authenticated/admin-patients'
+      path: '/admin-patients'
+      fullPath: '/admin-patients'
+      preLoaderRoute: typeof AuthenticatedAdminPatientsRouteImport
+      parentRoute: typeof AuthenticatedRoute
+    }
     '/_authenticated/admin-nutri': {
       id: '/_authenticated/admin-nutri'
       path: '/admin-nutri'
@@ -363,6 +383,7 @@ declare module '@tanstack/react-router' {
 interface AuthenticatedRouteChildren {
   AuthenticatedAdminRoute: typeof AuthenticatedAdminRoute
   AuthenticatedAdminNutriRoute: typeof AuthenticatedAdminNutriRoute
+  AuthenticatedAdminPatientsRoute: typeof AuthenticatedAdminPatientsRoute
   AuthenticatedAdminSurveysRoute: typeof AuthenticatedAdminSurveysRoute
   AuthenticatedAdminUsersRoute: typeof AuthenticatedAdminUsersRoute
   AuthenticatedDashboardRoute: typeof AuthenticatedDashboardRoute
@@ -378,6 +399,7 @@ interface AuthenticatedRouteChildren {
 const AuthenticatedRouteChildren: AuthenticatedRouteChildren = {
   AuthenticatedAdminRoute: AuthenticatedAdminRoute,
   AuthenticatedAdminNutriRoute: AuthenticatedAdminNutriRoute,
+  AuthenticatedAdminPatientsRoute: AuthenticatedAdminPatientsRoute,
   AuthenticatedAdminSurveysRoute: AuthenticatedAdminSurveysRoute,
   AuthenticatedAdminUsersRoute: AuthenticatedAdminUsersRoute,
   AuthenticatedDashboardRoute: AuthenticatedDashboardRoute,

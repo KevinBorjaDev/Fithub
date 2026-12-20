@@ -6,6 +6,7 @@ import { LoadingState, QueryErrorState } from "@/components/query-states";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { usePatients } from "@/features/patients/queries";
 import { useProfiles } from "@/features/profiles/queries";
 import { FeaturesSection } from "@/features/roles/components/features-section";
 import { RolesSection } from "@/features/roles/components/roles-section";
@@ -26,7 +27,8 @@ export function UsersPage() {
   const rolesQuery = useRoles({ enabled: isAdmin });
   const assignmentsQuery = useRoleAssignments({ enabled: isAdmin });
   const profilesQuery = useProfiles({ enabled: isAdmin });
-  const queries = [featuresQuery, rolesQuery, assignmentsQuery, profilesQuery];
+  const patientsQuery = usePatients({ enabled: isAdmin });
+  const queries = [featuresQuery, rolesQuery, assignmentsQuery, profilesQuery, patientsQuery];
   const failedQuery = queries.find((q) => q.isError);
 
   const memberCount = useMemo(() => {
@@ -34,6 +36,12 @@ export function UsersPage() {
     for (const a of assignmentsQuery.data ?? []) counts.set(a.role, (counts.get(a.role) ?? 0) + 1);
     return counts;
   }, [assignmentsQuery.data]);
+
+  // Equipo = cuentas que no son de pacientes. Así también aparece quien se haya quedado sin rol.
+  const team = useMemo(() => {
+    const patientIds = new Set(patientsQuery.data?.map((p) => p.id));
+    return (profilesQuery.data ?? []).filter((p) => !patientIds.has(p.id));
+  }, [profilesQuery.data, patientsQuery.data]);
 
   if (loading || !isAdmin) return <LoadingState className="min-h-[50vh]" />;
 
@@ -80,7 +88,7 @@ export function UsersPage() {
             <UsersSection
               roles={rolesQuery.data ?? []}
               assignments={assignmentsQuery.data ?? []}
-              profiles={profilesQuery.data ?? []}
+              profiles={team}
               currentUserId={user?.id ?? null}
             />
           </TabsContent>

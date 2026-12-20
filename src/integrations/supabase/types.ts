@@ -478,6 +478,57 @@ export type Database = {
         };
         Relationships: [];
       };
+      patients: {
+        Row: {
+          birth_date: string | null;
+          created_at: string;
+          goal: string | null;
+          height_cm: number | null;
+          id: string;
+          next_consultation_date: string | null;
+          program_end_date: string | null;
+          program_start_date: string | null;
+          sport: string | null;
+          updated_at: string;
+          weight_kg: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          birth_date?: string | null;
+          created_at?: string;
+          goal?: string | null;
+          height_cm?: number | null;
+          id: string;
+          next_consultation_date?: string | null;
+          program_end_date?: string | null;
+          program_start_date?: string | null;
+          sport?: string | null;
+          updated_at?: string;
+          weight_kg?: number | null;
+        };
+        Update: {
+          birth_date?: string | null;
+          created_at?: string;
+          goal?: string | null;
+          height_cm?: number | null;
+          id?: string;
+          next_consultation_date?: string | null;
+          program_end_date?: string | null;
+          program_start_date?: string | null;
+          sport?: string | null;
+          updated_at?: string;
+          weight_kg?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "patients_id_fkey";
+            columns: ["id"];
+            isOneToOne: true;
+            referencedRelation: "profiles";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       permissions: {
         Row: {
           action: string;
@@ -621,55 +672,31 @@ export type Database = {
       profiles: {
         Row: {
           avatar_url: string | null;
-          birth_date: string | null;
           created_at: string;
           email: string | null;
           full_name: string | null;
-          goal: string | null;
-          height_cm: number | null;
           id: string;
-          next_consultation_date: string | null;
-          program_end_date: string | null;
-          program_start_date: string | null;
-          sport: string | null;
           status: string;
           updated_at: string;
-          weight_kg: number | null;
         };
         ComputedFields: never;
         Insert: {
           avatar_url?: string | null;
-          birth_date?: string | null;
           created_at?: string;
           email?: string | null;
           full_name?: string | null;
-          goal?: string | null;
-          height_cm?: number | null;
           id: string;
-          next_consultation_date?: string | null;
-          program_end_date?: string | null;
-          program_start_date?: string | null;
-          sport?: string | null;
           status?: string;
           updated_at?: string;
-          weight_kg?: number | null;
         };
         Update: {
           avatar_url?: string | null;
-          birth_date?: string | null;
           created_at?: string;
           email?: string | null;
           full_name?: string | null;
-          goal?: string | null;
-          height_cm?: number | null;
           id?: string;
-          next_consultation_date?: string | null;
-          program_end_date?: string | null;
-          program_start_date?: string | null;
-          sport?: string | null;
           status?: string;
           updated_at?: string;
-          weight_kg?: number | null;
         };
         Relationships: [
           {
@@ -1184,6 +1211,7 @@ export type Database = {
         Returns: boolean;
       };
       has_role: { Args: { _role: string; _user_id: string }; Returns: boolean };
+      is_patient: { Args: { _user_id: string }; Returns: boolean };
       my_permissions: { Args: Record<PropertyKey, never>; Returns: string[] };
       send_daily_reminder: { Args: { _body: string; _title: string }; Returns: undefined };
       set_feature_actions: {

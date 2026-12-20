@@ -5,7 +5,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { type Profile } from "@/features/profiles/api";
+import type { Patient } from "@/features/patients/api";
 import { Link } from "@tanstack/react-router";
 import {
   Camera,
@@ -21,7 +21,7 @@ export function PatientModulesDialog({
   patient,
   onClose,
 }: {
-  patient: Profile | null;
+  patient: Patient | null;
   onClose: () => void;
 }) {
   const modules = patient

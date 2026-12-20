@@ -26,7 +26,6 @@ import { errorMessage } from "@/lib/errors";
 /** Resumen de las funcionalidades a las que llega un rol. */
 function accessSummary(role: Role, features: Feature[]): string {
   if (role.key === ADMIN_ROLE) return "Todas las funcionalidades";
-  if (role.is_system) return "Solo su propia información";
   const names = features
     .filter((f) => f.permissions.some((p) => role.permissions.includes(p.key)))
     .map((f) => f.name);

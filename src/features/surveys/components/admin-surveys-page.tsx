@@ -3,8 +3,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { usePatients } from "@/features/patients/queries";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
-import { useProfiles } from "@/features/profiles/queries";
 import {
   PatientRow,
   SurveyDetailDialog,
@@ -31,7 +31,7 @@ export function AdminSurveysPage() {
     if (!loading && !canView) navigate({ to: "/dashboard", replace: true });
   }, [loading, canView, navigate]);
 
-  const patientsQuery = useProfiles({ enabled: canView });
+  const patientsQuery = usePatients({ enabled: canView });
   const surveysQuery = useAllCompletedSurveys({ enabled: canView });
   const { data: patients } = patientsQuery;
   const { data: surveys } = surveysQuery;
