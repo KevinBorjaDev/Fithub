@@ -224,9 +224,16 @@ Supabase; los tipos generados coinciden con los del código. Falta probarlo en e
       alta de instancias también debe desplegar la función.
 - [ ] Probar en el navegador: crear un usuario, entrar con la contraseña provisional y cambiarla;
       editar nombre y correo; tabla de roles, ventana de accesos y funcionalidades.
-- [ ] Mostrar solo pacientes en el panel, el calendario, las encuestas y los selectores: hoy
-      incluyen al admin y al equipo. Necesita una migración, porque los asistentes no pueden
-      consultar el rol de los demás.
+- [x] Administrar pacientes en su propia pantalla, `/admin-patients` (2026-12-19), con su card en el
+      panel junto a la de usuarios. El panel conserva la agenda de consultas. De paso se corrige
+      la hora de «Próxima consulta», que se mostraba en UTC al editar.
+- [x] Pacientes y equipo separados (2026-12-19): la ficha pasa de `profiles` a la tabla `patients`,
+      desaparece el rol `patient` y los permisos de pacientes ya no alcanzan al equipo. Con esto el
+      panel, la agenda, las encuestas y los selectores muestran solo pacientes. 30 casos probados
+      en PGlite. Detalle en `supabase/README.md` → "Pacientes y equipo".
+- [x] `20261219220000_patients_table.sql` aplicada; los tipos generados coinciden con los del repo.
+- [ ] Volver a desplegar `create-user` y probar en el navegador guardar una ficha, cambiar un estado
+      y entrar como asistente y como paciente.
 - [ ] Antes de producción: SMTP propio. Sin él no funciona «olvidé mi contraseña».
 - [ ] Antes de producción: consentimiento para tratar datos de salud al registrarse
       (`supabase/README.md`, paso 4).

@@ -8,6 +8,7 @@ import { WeeklyReminder } from "@/features/dashboard/components/weekly-reminder"
 import { calcAge, calcBMI, daysUntil } from "@/features/dashboard/utils";
 import { ModuleCard } from "@/features/modules/components/module-card";
 import { MODULES } from "@/features/modules/modules";
+import { usePatient } from "@/features/patients/queries";
 import { uploadAvatar } from "@/features/profiles/api";
 import { useAvatarUrl } from "@/features/profiles/use-avatar-url";
 import { profileKeys, useProfile } from "@/features/profiles/queries";
@@ -25,6 +26,8 @@ export function DashboardPage() {
   const [uploading, setUploading] = useState(false);
 
   const { data: profile } = useProfile(user?.id);
+  // Solo los pacientes tienen ficha: al equipo no se le muestran programa ni medidas.
+  const { data: patient } = usePatient(user?.id);
 
   // avatar_url puede ser una URL externa (p. ej. la foto de Google) o una ruta del bucket.
   const avatarSrc = useAvatarUrl(profile?.avatar_url);
@@ -60,12 +63,12 @@ export function DashboardPage() {
     .join("")
     .slice(0, 2)
     .toUpperCase();
-  const age = calcAge(profile?.birth_date ?? null);
+  const age = calcAge(patient?.birth_date ?? null);
   const bmi = calcBMI(
-    profile?.weight_kg ? Number(profile.weight_kg) : null,
-    profile?.height_cm ? Number(profile.height_cm) : null,
+    patient?.weight_kg ? Number(patient.weight_kg) : null,
+    patient?.height_cm ? Number(patient.height_cm) : null,
   );
-  const daysLeft = daysUntil(profile?.program_end_date ?? null);
+  const daysLeft = daysUntil(patient?.program_end_date ?? null);
   const showEndingSoon = daysLeft !== null && daysLeft <= 5 && daysLeft >= 0;
   const endedAlready = daysLeft !== null && daysLeft < 0;
 
@@ -132,27 +135,29 @@ export function DashboardPage() {
         <CardHeader>
           <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3">
             <CardTitle className="text-lg">Tu perfil</CardTitle>
-            <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 min-w-[220px]">
-              <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
-                <CalendarDays className="h-3 w-3" />
-                Programa
+            {patient && (
+              <div className="rounded-lg border border-border bg-muted/30 px-3 py-2 min-w-[220px]">
+                <div className="text-[10px] uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                  <CalendarDays className="h-3 w-3" />
+                  Programa
+                </div>
+                <div className="text-sm text-foreground mt-0.5">
+                  <span className="text-muted-foreground">Inicio: </span>
+                  <span className="font-medium">
+                    {formatDateShort(patient?.program_start_date ?? null)}
+                  </span>
+                </div>
+                <div className="text-sm text-foreground">
+                  <span className="text-muted-foreground">Término: </span>
+                  <span className="font-medium">
+                    {formatDateShort(patient?.program_end_date ?? null)}
+                  </span>
+                </div>
+                <div className="text-[10px] text-muted-foreground mt-1">
+                  Solo el administrador puede editar estas fechas.
+                </div>
               </div>
-              <div className="text-sm text-foreground mt-0.5">
-                <span className="text-muted-foreground">Inicio: </span>
-                <span className="font-medium">
-                  {formatDateShort(profile?.program_start_date ?? null)}
-                </span>
-              </div>
-              <div className="text-sm text-foreground">
-                <span className="text-muted-foreground">Término: </span>
-                <span className="font-medium">
-                  {formatDateShort(profile?.program_end_date ?? null)}
-                </span>
-              </div>
-              <div className="text-[10px] text-muted-foreground mt-1">
-                Solo el administrador puede editar estas fechas.
-              </div>
-            </div>
+            )}
           </div>
         </CardHeader>
         <CardContent>
@@ -200,26 +205,31 @@ export function DashboardPage() {
                   </Button>
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <Stat label="Edad" value={age ? `${age} años` : "—"} />
-                <Stat label="Peso" value={profile?.weight_kg ? `${profile.weight_kg} kg` : "—"} />
-                <Stat label="Talla" value={profile?.height_cm ? `${profile.height_cm} cm` : "—"} />
-                <Stat label="IMC" value={bmi ?? "—"} />
-                <Stat
-                  label="Deporte"
-                  value={profile?.sport ?? "—"}
-                  icon={<Trophy className="h-3 w-3" />}
-                  className="col-span-2"
-                  wrap
-                />
-                <Stat
-                  label="Objetivo"
-                  value={profile?.goal ?? "—"}
-                  icon={<Target className="h-3 w-3" />}
-                  className="col-span-2"
-                  wrap
-                />
-              </div>
+              {patient && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  <Stat label="Edad" value={age ? `${age} años` : "—"} />
+                  <Stat label="Peso" value={patient?.weight_kg ? `${patient.weight_kg} kg` : "—"} />
+                  <Stat
+                    label="Talla"
+                    value={patient?.height_cm ? `${patient.height_cm} cm` : "—"}
+                  />
+                  <Stat label="IMC" value={bmi ?? "—"} />
+                  <Stat
+                    label="Deporte"
+                    value={patient?.sport ?? "—"}
+                    icon={<Trophy className="h-3 w-3" />}
+                    className="col-span-2"
+                    wrap
+                  />
+                  <Stat
+                    label="Objetivo"
+                    value={patient?.goal ?? "—"}
+                    icon={<Target className="h-3 w-3" />}
+                    className="col-span-2"
+                    wrap
+                  />
+                </div>
+              )}
             </div>
           </div>
         </CardContent>

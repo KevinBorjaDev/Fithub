@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { type Profile } from "@/features/profiles/api";
+import type { Patient } from "@/features/patients/api";
 import { ProfileAvatar } from "@/features/profiles/components/profile-avatar";
 import { differenceInCalendarDays, format, isSameDay, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
@@ -13,9 +13,9 @@ export function ConsultationCalendar({
   patients,
   onEdit,
 }: {
-  patients: Profile[];
+  patients: Patient[];
   /** Sin `onEdit` (usuario sin patients.edit) el calendario es solo de lectura. */
-  onEdit?: (p: Profile) => void;
+  onEdit?: (p: Patient) => void;
 }) {
   const [month, setMonth] = useState<Date>(new Date());
   const [selected, setSelected] = useState<Date | undefined>(new Date());

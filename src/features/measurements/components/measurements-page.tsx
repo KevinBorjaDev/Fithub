@@ -21,7 +21,7 @@ import { ComparativeView } from "@/features/measurements/components/comparative-
 import { MeasurementEditor } from "@/features/measurements/components/measurement-editor";
 import { measurementKeys, useMeasurements } from "@/features/measurements/queries";
 import { todayISO } from "@/features/measurements/utils";
-import { useProfile } from "@/features/profiles/queries";
+import { usePatient } from "@/features/patients/queries";
 import { useAuth } from "@/hooks/use-auth";
 import { formatDateShort } from "@/lib/dates";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -57,7 +57,7 @@ export function MeasurementsPage() {
   const rowsQuery = useMeasurements(targetUserId);
   const { data: rows = [], isLoading } = rowsQuery;
 
-  const { data: profile } = useProfile(targetUserId);
+  const { data: patient } = usePatient(targetUserId);
 
   const [openId, setOpenId] = useState<string | null>(null);
   const openRow = useMemo(() => rows.find((r) => r.id === openId) ?? null, [rows, openId]);
@@ -228,7 +228,7 @@ export function MeasurementsPage() {
         </TabsContent>
 
         <TabsContent value="comparativo" className="mt-6">
-          <ComparativeView rows={rows} profile={profile ?? null} />
+          <ComparativeView rows={rows} patient={patient ?? null} />
         </TabsContent>
       </Tabs>
     </div>

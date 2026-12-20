@@ -20,7 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ADMIN_ROLE, PATIENT_ROLE } from "@/features/auth/permissions";
+import { ADMIN_ROLE } from "@/features/auth/permissions";
 import { profileKeys } from "@/features/profiles/queries";
 import { createUser, type Role } from "@/features/roles/api";
 import type { Credentials } from "@/features/roles/components/credentials-dialog";
@@ -102,13 +102,11 @@ export function CreateUserDialog({
                 <SelectValue placeholder="Elige un rol" />
               </SelectTrigger>
               <SelectContent>
-                {roles
-                  .filter((r) => r.key !== PATIENT_ROLE)
-                  .map((r) => (
-                    <SelectItem key={r.key} value={r.key}>
-                      {r.name}
-                    </SelectItem>
-                  ))}
+                {roles.map((r) => (
+                  <SelectItem key={r.key} value={r.key}>
+                    {r.name}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
           </div>

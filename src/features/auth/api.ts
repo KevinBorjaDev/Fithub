@@ -4,7 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { ACTIVE_STATUS, PENDING_STATUS } from "@/features/profiles/status";
 import { isPermission, type Permission } from "./permissions";
 
-/** Clave de un rol ("admin", "patient" o uno creado por el admin). */
+/** Clave de un rol del equipo ("admin" o uno creado por el admin). Los pacientes no tienen rol. */
 export type AppRole = string;
 
 /** Proveedores sociales que ofrece la pantalla de acceso. */

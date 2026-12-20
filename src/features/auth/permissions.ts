@@ -28,9 +28,8 @@ export const PERMISSIONS = [
 
 export type Permission = (typeof PERMISSIONS)[number];
 
-/** Roles de sistema: existen en toda instancia y no se pueden editar ni borrar. */
+/** Rol de sistema: existe en toda instancia y no se puede editar ni borrar. */
 export const ADMIN_ROLE = "admin";
-export const PATIENT_ROLE = "patient";
 
 export function isPermission(value: string): value is Permission {
   return (PERMISSIONS as readonly string[]).includes(value);

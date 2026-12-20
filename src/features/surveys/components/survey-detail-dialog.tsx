@@ -6,14 +6,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { Profile } from "@/features/profiles/api";
+import type { Patient } from "@/features/patients/api";
 import type { MonthlySurvey } from "@/features/surveys/api";
 import { SURVEY_SECTIONS } from "@/features/surveys/sections";
 import { format, parseISO } from "date-fns";
 import { es } from "date-fns/locale";
 import { FileText } from "lucide-react";
 
-export type PatientRow = Profile;
+export type PatientRow = Patient;
 export type SurveyRow = MonthlySurvey;
 
 export function SurveyDetailDialog({

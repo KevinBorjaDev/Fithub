@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { deletePlan, uploadPlan } from "@/features/nutrition-plans/api";
 import { nutritionPlanKeys, useCurrentPlan } from "@/features/nutrition-plans/queries";
-import { useProfile, useProfiles } from "@/features/profiles/queries";
+import { usePatient, usePatients } from "@/features/patients/queries";
 import { useAuth } from "@/hooks/use-auth";
 import { BUCKETS, useSignedUrl } from "@/integrations/supabase/storage";
 import { formatDateShort } from "@/lib/dates";
@@ -60,15 +60,15 @@ export function PlanPage() {
   const targetUserId = canView ? selectedPatientId : (user?.id ?? null);
 
   // Admin: list of patients
-  const { data: patients } = useProfiles({ enabled: canView });
+  const { data: patients } = usePatients({ enabled: canView });
 
   // Auto-select own profile for patients; for admins keep manual selection
   useEffect(() => {
     if (!canView && user?.id) setSelectedPatientId(user.id);
   }, [canView, user?.id]);
 
-  // Target profile (dates)
-  const { data: profile } = useProfile(targetUserId);
+  // Ficha del paciente elegido (fechas del programa)
+  const { data: patient } = usePatient(targetUserId);
 
   // Current plan (latest)
   const planQuery = useCurrentPlan(targetUserId);
@@ -141,8 +141,8 @@ export function PlanPage() {
     else document.exitFullscreen?.();
   }
 
-  const startDate = profile?.program_start_date ?? null;
-  const endDate = profile?.program_end_date ?? null;
+  const startDate = patient?.program_start_date ?? null;
+  const endDate = patient?.program_end_date ?? null;
 
   const patientOptions = useMemo(
     () =>
@@ -216,8 +216,8 @@ export function PlanPage() {
                 Programa nutricional
               </div>
               <div className="text-sm text-foreground">
-                {canView && profile?.full_name && (
-                  <span className="mr-3 font-medium">{profile.full_name}</span>
+                {canView && patient?.full_name && (
+                  <span className="mr-3 font-medium">{patient.full_name}</span>
                 )}
                 <span className="text-muted-foreground">Inicio: </span>
                 <span className="font-semibold">{formatDateShort(startDate)}</span>

@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
-import { useProfile } from "@/features/profiles/queries";
+import { usePatient } from "@/features/patients/queries";
 import {
   deleteSessionHistoryEntry,
   type TrainingDay,
@@ -49,7 +49,7 @@ export function SessionReport({
 }) {
   const qc = useQueryClient();
   const { canDeleteHistory } = useTrainingAccess(plan);
-  const { data: profile } = useProfile(plan.user_id);
+  const { data: patient } = usePatient(plan.user_id);
   const historyQuery = useSessionHistory(plan.id);
   const { data: history } = historyQuery;
 
@@ -159,9 +159,9 @@ export function SessionReport({
       const y = headerY + logoSize + 20;
       doc.setDrawColor(220, 220, 220);
       doc.line(40, y - 8, pageW - 40, y - 8);
-      const patientName = profile?.full_name?.trim() || "—";
-      const sport = profile?.sport?.trim() || "—";
-      const goal = profile?.goal?.trim() || "—";
+      const patientName = patient?.full_name?.trim() || "—";
+      const sport = patient?.sport?.trim() || "—";
+      const goal = patient?.goal?.trim() || "—";
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
       doc.text("Paciente:", 40, y + 8);

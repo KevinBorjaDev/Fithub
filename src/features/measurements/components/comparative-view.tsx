@@ -11,7 +11,7 @@ import {
 } from "@/features/measurements/calculations";
 import { CompRow, ComparativeTable } from "@/features/measurements/components/comparative-table";
 import { todayISO } from "@/features/measurements/utils";
-import type { Tables } from "@/integrations/supabase/types";
+import type { Patient } from "@/features/patients/api";
 import { LOGO_URL } from "@/lib/assets";
 import { formatDateShort } from "@/lib/dates";
 import { fetchImageAsDataUrl, lastTableEndY } from "@/lib/pdf";
@@ -21,9 +21,7 @@ import { Download, Loader2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-type PatientProfile = Pick<Tables<"profiles">, "full_name" | "sport" | "goal"> | null;
-
-export function ComparativeView({ rows, profile }: { rows: Row[]; profile: PatientProfile }) {
+export function ComparativeView({ rows, patient }: { rows: Row[]; patient: Patient | null }) {
   const sorted = useMemo(
     () => [...rows].sort((a, b) => a.measurement_date.localeCompare(b.measurement_date)),
     [rows],
@@ -128,9 +126,9 @@ export function ComparativeView({ rows, profile }: { rows: Row[]; profile: Patie
       doc.setFont("helvetica", "bold");
       doc.setFontSize(11);
       doc.setTextColor(20, 20, 20);
-      const patientName = profile?.full_name?.trim() || "—";
-      const sport = profile?.sport?.trim() || "—";
-      const goal = profile?.goal?.trim() || "—";
+      const patientName = patient?.full_name?.trim() || "—";
+      const sport = patient?.sport?.trim() || "—";
+      const goal = patient?.goal?.trim() || "—";
       doc.text("Paciente:", 40, y + 8);
       doc.setFont("helvetica", "normal");
       doc.text(patientName, 105, y + 8);

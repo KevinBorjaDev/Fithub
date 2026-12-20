@@ -86,7 +86,6 @@ async function createUser(
   const role = text(body?.role);
   const invalid = invalidData(fullName, email);
   if (invalid) return reply(400, { error: invalid });
-  if (role === "patient") return reply(400, { error: "Los pacientes se registran desde la app" });
 
   const { data: roleRow, error: roleError } = await admin
     .from("roles")
@@ -96,7 +95,8 @@ async function createUser(
   if (roleError) return reply(500, { error: "No se pudo comprobar el rol" });
   if (!roleRow) return reply(400, { error: "El rol elegido no existe" });
 
-  // El trigger on_auth_user_created crea el perfil (activo) y asigna el rol "patient".
+  // El trigger on_auth_user_created crea el perfil (activo) y una ficha de paciente vacía, que se
+  // borra al asignarle el rol.
   const password = provisionalPassword();
   const { data: created, error: createError } = await admin.auth.admin.createUser({
     email,
@@ -176,10 +176,8 @@ async function updateUser(
     .eq("user_id", userId)
     .maybeSingle();
   if (roleError) return reply(500, { error: "No se pudo comprobar el usuario" });
-  if (!assignment) return reply(404, { error: "Ese usuario no existe" });
-  if (assignment.role === "patient") {
-    return reply(403, { error: "Los datos de un paciente se editan desde su ficha" });
-  }
+  // Los pacientes no tienen rol: sus datos se editan desde su ficha.
+  if (!assignment) return reply(404, { error: "Ese usuario no es del equipo" });
 
   const { data: found, error: userError } = await admin.auth.admin.getUserById(userId);
   if (userError || !found.user) return reply(500, { error: "No se pudo comprobar el usuario" });
